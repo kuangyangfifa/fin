@@ -237,6 +237,18 @@
   .item .amt{color:var(--danger);font-weight:700;}
   .item .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
   .item .acts .btn.sm{flex:1 1 0;min-width:0;padding-left:10px;padding-right:10px;}
+  /* 列表右侧按钮组（后台：查看 + 删除） */
+  .row-acts{display:flex;gap:6px;flex:0 0 auto;}
+  .row-acts .btn.sm{padding-left:10px;padding-right:10px;}
+  @media (max-width:420px){ .row-acts .btn.sm{padding-left:8px;padding-right:8px;font-size:12px;} }
+  /* 删除确认：单据信息核对表 */
+  .del-info{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:12px 0 4px;
+    display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;}
+  .del-info .k{color:var(--muted);white-space:nowrap;}
+  .del-info .v{color:var(--text);font-weight:600;word-break:break-all;}
+  .del-info .v.amt{color:var(--danger);}
+  .cfm-hint{font-size:12.5px;color:#b42318;margin-top:8px;min-height:18px;}
+  .btn.danger:disabled{opacity:.4;cursor:not-allowed;}
   .item .acts .btn.full{flex:1 0 100%;}
   .btn.danger-text{background:#fff;color:#e5484d;border-color:#ffd9d9;}
   .btn.danger-text:hover{background:#fff4f4;border-color:#ffb4b4;}
@@ -1532,16 +1544,7 @@
     catch(e){ state.adminKey='';localStorage.removeItem('rf_admin'); toast(e.message,'err'); renderAdmin($('#app')); return; }
 
     const dash=el('div',{class:'card'});
-    dash.innerHTML=`<div class="stat-grid">
-      <div class="kpi total"><div class="n">${data.stats.total}</div><div class="l">退费单总数</div></div>
-      <div class="kpi amt"><div class="n">¥${data.stats.totalAmount}</div><div class="l">退费总金额</div></div>
-      <div class="kpi items"><div class="n">${data.stats.totalItems}</div><div class="l">退费人数（明细）</div></div>
-      <div class="kpi ps"><div class="n">${data.stats.pending_supervisor}</div><div class="l">待主管签字</div></div>
-      <div class="kpi pk"><div class="n">${data.stats.pending_school}</div><div class="l">待校方签字</div></div>
-      <div class="kpi cp"><div class="n">${data.stats.completed}</div><div class="l">已完成</div></div>
-      <div class="kpi rt"><div class="n">${data.stats.returned}</div><div class="l">已退回</div></div>
-      <div class="kpi rv"><div class="n">${data.stats.revoked}</div><div class="l">已撤销</div></div>
-    </div>
+    dash.innerHTML=`<div class="stat-grid" id="statGrid"></div>
     <div class="filter-bar">
       <select id="fstatus"><option value="">全部状态</option><option value="pending_supervisor">待主管签字</option><option value="pending_school">待校方签字</option><option value="completed">已完成</option><option value="returned">已退回</option><option value="revoked">已撤销</option></select>
       <div class="field-i"><span class="fi">${ICON.search}</span><input id="fq" placeholder="搜索 姓名/班级/单号"></div>
@@ -1549,6 +1552,23 @@
       <a class="btn ok sm" id="exp" href="#">${ICON.copy} 导出CSV</a>
     </div>`;
     wrap.appendChild(dash);
+
+    // 统计卡片单独重绘：删除单据后数字需立刻回落，但筛选条件与输入不能被清掉
+    const renderStats=(d)=>{
+      $('#statGrid',dash).innerHTML=`
+      <div class="kpi total"><div class="n">${d.stats.total}</div><div class="l">退费单总数</div></div>
+      <div class="kpi amt"><div class="n">¥${d.stats.totalAmount}</div><div class="l">退费总金额</div></div>
+      <div class="kpi items"><div class="n">${d.stats.totalItems}</div><div class="l">退费人数（明细）</div></div>
+      <div class="kpi ps"><div class="n">${d.stats.pending_supervisor}</div><div class="l">待主管签字</div></div>
+      <div class="kpi pk"><div class="n">${d.stats.pending_school}</div><div class="l">待校方签字</div></div>
+      <div class="kpi cp"><div class="n">${d.stats.completed}</div><div class="l">已完成</div></div>
+      <div class="kpi rt"><div class="n">${d.stats.returned}</div><div class="l">已退回</div></div>
+      <div class="kpi rv"><div class="n">${d.stats.revoked}</div><div class="l">已撤销</div></div>`;
+    };
+    renderStats(data);
+    const refreshStats=async()=>{
+      try{ renderStats(await API('/admin/stats?adminKey='+encodeURIComponent(state.adminKey))); }catch(e){ /* 统计刷新失败不打断删除后的列表刷新 */ }
+    };
 
     const listCard=el('div',{class:'card'});
     listCard.innerHTML='<div id="adminList"></div>';
@@ -1575,8 +1595,9 @@
               <div class="name">${esc((f.items&&f.items[0]&&f.items[0].studentName)||'—')} ${f.itemCount>1?`<span class="cls">等 ${f.itemCount} 人</span>`:'<span class="cls">'+esc(f.className||'')+'</span>'} <span class="cls">· ${esc(f.id)}</span></div>
               <div class="meta"><span class="amt">¥${esc(f.refundTotal)}</span> · ${f.itemCount} 条明细 · 填报人 ${esc(f.submitterName||f.ownerName||'')} · ${esc(fmtTime(f.createdAt))}${att}${ret}${rf}${needRf}</div>
             </div>
-            <button class="btn ghost sm" data-act="view">${ICON.doc} 查看</button>`;
-          item.querySelector('[data-act="view"]').onclick=()=>openAdminDetail(f);
+            <span class="row-acts"><button class="btn ghost sm" data-act="view">${ICON.doc} 查看</button><button class="btn ghost sm danger-text" data-act="del">删除</button></span>`;
+          item.querySelector('[data-act="view"]').onclick=(e)=>{ e.stopPropagation(); openAdminDetail(f); };
+          item.querySelector('[data-act="del"]').onclick=(e)=>{ e.stopPropagation(); openAdminDelete(f); };
           list.appendChild(item);
         });
       }catch(e){ box.innerHTML='<div class="empty"><div class="t">加载失败</div><div class="d">'+esc(e.message)+'</div></div>'; }
@@ -1604,6 +1625,47 @@
       document.addEventListener('keydown',function esc(e){ if(e.key==='Escape'){ close(); document.removeEventListener('keydown',esc);} });
       $('#print',modal).onclick=()=>window.print();
       if(canRefund) $('#fill',modal).onclick=()=>{ close(); openRefundModal(f); };
+    }
+
+    // 删除单据（清理测试单据）：先列清后果，须手输「删除」二字才放行
+    function openAdminDelete(f){
+      const mask=el('div',{class:'mask'});
+      const modal=el('div',{class:'modal'});
+      const st=f.statusText||statusName(f.status);
+      modal.innerHTML=`<div class="m-head"><h3>删除退费单</h3><button class="x" aria-label="关闭">×</button></div>
+        <div class="del-box"><div class="ic">${ICON.trash}</div>
+          <div><b>删除后不可恢复</b><p>该单据及其全部附件、主管与校方签字记录将被永久删除，已发出的两条签字链接立即失效。仅建议用于清理测试单据。</p></div></div>
+        <div class="del-info">
+          <span class="k">单号</span><span class="v">${esc(f.id)}</span>
+          <span class="k">学生</span><span class="v">${esc(f.studentName||'—')}${f.itemCount>1?` 等 ${f.itemCount} 人`:''}</span>
+          <span class="k">金额</span><span class="v amt">¥${esc(f.refundTotal)}</span>
+          <span class="k">状态</span><span class="v">${esc(st)}</span>
+        </div>
+        <div class="field" style="margin-top:14px"><label>请输入「删除」二字确认</label>
+          <div class="field-i"><span class="fi">${ICON.lock}</span><input id="cfm" placeholder="在此输入" autocomplete="off" spellcheck="false"></div></div>
+        <div class="cfm-hint" id="cfmhint">请输入「删除」二字后，确认按钮方可点击</div>
+        <div class="acts"><button class="btn ghost" id="cls">取消</button><button class="btn danger" id="ok" disabled>${ICON.trash} 确认删除</button></div>`;
+      mask.appendChild(modal); document.body.appendChild(mask);
+      const close=()=>mask.remove();
+      $('.x',modal).onclick=close; mask.onclick=e=>{if(e.target===mask)close();}; $('#cls',modal).onclick=close;
+      document.addEventListener('keydown',function escDelAdm(e){ if(e.key==='Escape'){ close(); document.removeEventListener('keydown',escDelAdm);} });
+      const inp=$('#cfm',modal), ok=$('#ok',modal), hint=$('#cfmhint',modal);
+      const sync=()=>{
+        const okv=inp.value.trim()==='删除';
+        ok.disabled=!okv;
+        hint.textContent=okv?'已确认，点击下方按钮执行删除':'请输入「删除」二字后，确认按钮方可点击';
+        hint.style.color=okv?'#0e8a4f':'#b42318';
+      };
+      inp.addEventListener('input',sync); inp.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!ok.disabled) ok.click(); });
+      setTimeout(()=>{ try{ inp.focus(); }catch(e){} },50);
+      ok.onclick=async()=>{
+        if(inp.value.trim()!=='删除'){ toast('请输入「删除」二字','err'); return; }
+        ok.disabled=true;
+        try{
+          await API('/admin/forms/'+encodeURIComponent(f.id)+'?adminKey='+encodeURIComponent(state.adminKey)+'&confirm='+encodeURIComponent('删除'),{method:'DELETE'});
+          close(); toast('退费单已删除','ok'); await load(); refreshStats();
+        }catch(e){ toast(e.message,'err'); ok.disabled=false; }
+      };
     }
 
     // 财务登记实际退费信息（双方签字完成后）

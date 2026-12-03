@@ -20,7 +20,7 @@
 | 静态资源缓存 | 模板所有静态 URL 带 `?v={{ STATIC_VERSION }}`（`custom.css` 内容 MD5 短指纹，见 `app.py`）；Nginx 对 `/static/**.css/js` 为 `expires 1h`，图片字体为 7d。改样式后无需用户手动强刷 |
 | AI 月报缓存 | `/home/fin/fin/instance/ai_reports/YYYY-MM.json`（不入库，可随时删除后重新生成） |
 | Nginx 超时 | 主模块 `/` 的 `proxy_send_timeout` / `proxy_read_timeout` 为 **180s**，与 AI 月报 `AI_REPORT_TIMEOUT=150` 配套；退费模块保持 60s |
-| 测试 | Flask：`/root/miniconda3/bin/python -m pytest tests/ -q`（43 项，测试环境强制禁用真实模型调用）；退费模块：`node --test refund/tests/import.test.js`（9 项） |
+| 测试 | Flask：`/root/miniconda3/bin/python -m pytest tests/ -q`（43 项，测试环境强制禁用真实模型调用）；退费模块：`node --test refund/tests/*.test.js`（23 项） |
 | 备份 | `/home/fin/backups/`（初始备份 `initial-20261105/`；每日 `daily/fin-backup-*.tar.gz`；升级前快照 `pre-deploy-*`；手工备份 `manual/`） |
 
 **常用命令**
@@ -137,7 +137,7 @@ cd /home/fin/fin
 
 ```bash
 cd /home/fin/fin
-node --test refund/tests/*.test.js   # 17 项：编码、表头映射、总额重算、旧模板兼容、选填校验、明细退费信息
+node --test refund/tests/*.test.js   # 23 项：编码、表头映射、总额重算、旧模板兼容、选填校验、明细退费信息、后台删除
 ```
 
 ### 退费模块：按明细登记退费信息（2026-12-03 改造）
@@ -166,6 +166,20 @@ node --test refund/tests/*.test.js
 - **http 环境限制**：站点当前以 `http://IP:5050` 访问，属非安全上下文，浏览器不提供 `navigator.clipboard`，旧代码点击复制会直接失败并弹 `prompt` 要求手动选中。现 `copyText()` 先试 Clipboard API（1.2s 超时兜底，避免个别浏览器权限未授予时挂起），失败退回 `textarea + execCommand('copy')`，http 下也能一键复制。
 - **可复制入口**：① 提交成功弹窗两个链接框**整框可点**，右侧另设内嵌「复制」按钮，复制后按钮变「已复制」；② 新增「一键复制两条链接」，输出 `【主管签字】url` + `【校方签字】url`，可直接粘贴到微信；③ 老师端列表沿用「复制主管/校方链接」；④ 单据详情弹窗按状态补「复制主管链接 / 复制校方链接」；⑤ 重新提交后直接弹出链接弹窗（token 未变，旧链接仍有效）。
 - 自检句柄：`window.RefundApp` 增加 `copyText / showSignLinks / buildSignUrl / copySignLink`，便于排查复制问题。
+
+### 退费模块：财务后台删除单据（2026-12-03）
+
+- **入口**：财务后台列表每项右侧「删除」，仅管理员可见可用（需已输入管理密码）。老师端原有删除仍限于「审批完成前 + 本人单据」，两套口径互不影响。
+- **二次确认**：弹窗先列后果（附件、签字记录一并永久删除，两条签字链接立即失效），并显示单号/学生/金额/状态供核对；必须手工输入「删除」二字，确认按钮才从禁用变为可点。**不使用 `confirm()`**，避免移动端弹窗被拦截或误触。
+- **接口**：`DELETE /api/admin/forms/:id?adminKey=...&confirm=删除`。服务端独立校验：管理密码 → 单号白名单 `/^[A-Za-z0-9_-]{1,40}$/`（防路径拼接）→ 单据存在 → 确认口令必须为「删除」，任一不满足即拒绝。
+- **删除范围**：`forms/<单号>.json` + `uploads/<单号>/` 整个附件目录；签字令牌随单据一并消失，旧链接访问 `/api/sign` 返回 404。
+- **操作留痕**：每次删除向 `data/admin-audit.log` 追加一行 JSON（时间、单号、首个学生、明细数、金额、状态、来源 IP）。该文件只增不改，可用于事后追查误删；不随单据删除而清理。
+- **统计同步**：删除成功后前端同时刷新列表与顶部 KPI（重绘 `#statGrid`，保留筛选条件），避免出现「单据没了但总数没变」的对账困惑。
+
+```bash
+node --test refund/tests/admin-delete.test.js
+# 6 项：管理密码、确认口令空/错、单号白名单、404、删除后文件与附件消失 + 审计日志、签字链接失效
+```
 
 ### 微信内登录（当前正式方案，2026-11-10 确认长期使用）
 

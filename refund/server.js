@@ -401,6 +401,23 @@ function loadForm(id) {
   catch (e) { return null; }
 }
 function saveForm(form) { writeJSON(formPath(form.id), form); }
+// 管理端不可逆操作留痕（仅追加，便于事后追溯误删）
+function appendAdminAudit(action, form, req) {
+  try {
+    const items = (form && form.items) || [];
+    const rec = {
+      at: new Date().toISOString(),
+      action,
+      id: (form && form.id) || '',
+      studentName: items[0] ? items[0].studentName : '',
+      itemCount: items.length,
+      totalAmount: (form && form.totalAmount) || 0,
+      status: (form && form.status) || '',
+      ip: (req && ((req.socket && req.socket.remoteAddress) || '')) || '',
+    };
+    fs.appendFileSync(path.join(DATA_DIR, 'admin-audit.log'), JSON.stringify(rec) + '\n', 'utf8');
+  } catch (e) { /* 留痕失败不影响主流程 */ }
+}
 function genId() {
   const cfg = getConfig();
   cfg.seq = (cfg.seq || 0) + 1;
@@ -1158,6 +1175,26 @@ async function handleApi(req, res, urlObj) {
       ok: true, form: adminSummary(f),
       refundItemCount: st.total, refundRegisteredCount: st.done, refundAllDone: st.all,
     });
+  }
+
+  // ---- 财务后台：删除单据（清理测试单据；必须带确认口令，连同附件与签字记录一并清除）----
+  if (seg[0] === 'admin' && seg[1] === 'forms' && seg.length === 3 && method === 'DELETE') {
+    if (!adminGuard()) return sendJSON(res, 401, { error: '管理密码错误' });
+    const id = String(seg[2] || '');
+    // 单号白名单，避免拼出奇怪路径
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return sendJSON(res, 400, { error: '单号格式不正确' });
+    const f = loadForm(id);
+    if (!f) return sendJSON(res, 404, { error: '未找到该退费单' });
+    const confirm = String(urlObj.searchParams.get('confirm') || '').trim();
+    if (confirm !== '删除') return sendJSON(res, 400, { error: '确认口令不正确，请输入「删除」二字' });
+    try {
+      fs.rmSync(path.join(UPLOADS_DIR, f.id), { recursive: true, force: true });
+      fs.unlinkSync(formPath(f.id));
+    } catch (e) {
+      if (e.code !== 'ENOENT') return sendJSON(res, 500, { error: '删除失败，请稍后重试' });
+    }
+    appendAdminAudit('delete', f, req);
+    return sendJSON(res, 200, { ok: true, id: f.id });
   }
 
   // ---- 财务后台：全量备份（迁移用；含完整单据、账号哈希与附件，导出文件须妥善保管）----
