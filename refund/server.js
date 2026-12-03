@@ -1303,11 +1303,14 @@ function serveStatic(req, res, urlObj) {
   if (!file.startsWith(path.join(ROOT, 'public'))) { res.writeHead(403); return res.end('forbidden'); }
   if (!fs.existsSync(file)) { // SPA 回退
     const idx = path.join(ROOT, 'public', 'index.html');
-    res.writeHead(200, { 'Content-Type': MIME['.html'] });
+    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
     return res.end(fs.readFileSync(idx));
   }
   const ext = path.extname(file);
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+  // 页面与脚本不带强缓存：字段/交互改版后用户刷新即可拿到新版，不必手动清缓存；
+  // 图片等静态资源允许 1 小时缓存。
+  const cache = (ext === '.html' || ext === '.js' || ext === '.css') ? 'no-cache' : 'public, max-age=3600';
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache });
   res.end(fs.readFileSync(file));
 }
 
