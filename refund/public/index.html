@@ -286,10 +286,11 @@
   .rf-bulk input[type=date]{width:148px;}
   .rf-bulk input.txt{flex:1 1 130px;}
   .rf-bulk .btn{flex:0 0 auto;}
-  .rf-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px;}
-  .rf-table{width:100%;min-width:660px;border-collapse:collapse;font-size:12.5px;}
+  .rf-scroll{overflow:auto;max-height:46vh;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px;}
+  /* border-collapse 必须为 separate，否则 Chrome 下 th 的 position:sticky 不生效 */
+  .rf-table{width:100%;min-width:660px;border-collapse:separate;border-spacing:0;font-size:12.5px;}
   .rf-table th{background:#f5f8ff;color:#46566f;font-weight:700;font-size:12px;padding:8px 8px;text-align:left;
-    white-space:nowrap;border-bottom:1px solid var(--line);}
+    white-space:nowrap;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2;}
   .rf-table td{padding:7px 8px;border-bottom:1px solid #eef1f6;vertical-align:middle;}
   .rf-table tr:last-child td{border-bottom:none;}
   .rf-table td.c{text-align:center;color:var(--muted);width:30px;}
@@ -303,6 +304,8 @@
   .rf-stat{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--muted);}
   .rf-stat b{color:var(--brand-d);font-size:14px;}
   .rf-stat .warn-tx{color:#b26a00;font-weight:600;}
+  .rf-hint-mobile{display:none;text-align:center;font-size:11.5px;color:#98a1b0;margin-top:6px;}
+  @media (max-width:600px){ .rf-hint-mobile{display:block;} }
 
   /* 链接展示框 */
   .link-box{display:flex;align-items:center;gap:8px;border:1px dashed var(--brand);background:var(--brand-soft);
@@ -1639,6 +1642,7 @@
           <tbody>${rows||'<tr><td colspan="6" class="c">无明细</td></tr>'}</tbody>
         </table></div>
         <div class="rf-stat">已登记 <b id="rfcnt">0</b> / ${items.length} 条 <span id="rfhint"></span></div>
+        <div class="rf-hint-mobile">表格可左右滑动，查看并填写备注</div>
         <div class="acts"><button class="btn ghost" id="cancel">取消</button><button class="btn ok" id="ok">${ICON.check} 保存</button></div>`;
       const mask=el('div',{class:'mask'}); mask.appendChild(modal); document.body.appendChild(mask);
       const close=()=>mask.remove();
