@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>退费模块与财务流水录入打通方案</title>
+<style>
+  *{box-sizing:border-box;}
+  :root{
+    --ink:#1c2434; --ink-2:#3d4a5f; --muted:#6b7a90; --line:#dde4ee;
+    --brand:#1a4f8a; --brand-d:#123964; --brand-soft:#eef4fb;
+    --warn:#b26a00; --warn-bg:#fff8ec; --danger:#c0392b; --danger-bg:#fdf3f2;
+    --ok:#0e7a4a; --ok-bg:#f0f9f4;
+  }
+  html,body{margin:0;padding:0;}
+  body{
+    background:#eef1f5; color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC","Helvetica Neue",Arial,sans-serif;
+    font-size:14.5px; line-height:1.85;
+  }
+  .paper{
+    max-width:920px; margin:28px auto 60px; background:#fff;
+    padding:52px 60px 64px; box-shadow:0 2px 18px rgba(20,40,70,.08);
+    border-radius:4px;
+  }
+  .doc-head{border-bottom:2px solid var(--brand);padding-bottom:18px;margin-bottom:34px;}
+  .doc-kicker{font-size:12.5px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:10px;}
+  h1{font-size:27px;line-height:1.4;margin:0 0 14px;color:var(--brand-d);font-weight:800;letter-spacing:.3px;}
+  .doc-meta{font-size:13px;color:var(--muted);display:flex;gap:22px;flex-wrap:wrap;}
+  h2{font-size:19px;color:var(--brand-d);margin:42px 0 14px;padding-left:12px;border-left:4px solid var(--brand);line-height:1.5;}
+  h3{font-size:15.5px;color:var(--ink);margin:26px 0 8px;font-weight:700;}
+  p{margin:9px 0;color:var(--ink-2);}
+  ul,ol{margin:8px 0 8px 4px;padding-left:22px;color:var(--ink-2);}
+  li{margin:5px 0;}
+  b,strong{color:var(--ink);}
+  code{font-family:Consolas,"Courier New",monospace;font-size:12.8px;background:#f3f6fa;
+    border:1px solid #e3e9f2;border-radius:4px;padding:1px 5px;color:#22405e;}
+  pre{background:#f7f9fc;border:1px solid var(--line);border-radius:8px;padding:14px 16px;
+    overflow:auto;font-size:12.6px;line-height:1.7;}
+  pre code{background:none;border:0;padding:0;}
+  table{width:100%;border-collapse:collapse;margin:14px 0 6px;font-size:13.2px;}
+  th{background:#f2f6fb;color:#28405e;font-weight:700;text-align:left;
+    border:1px solid var(--line);padding:9px 10px;white-space:nowrap;}
+  td{border:1px solid var(--line);padding:8px 10px;color:var(--ink-2);vertical-align:top;}
+  tbody tr:nth-child(even){background:#fafcfe;}
+  td code{font-size:12.2px;}
+  .num{text-align:right;white-space:nowrap;}
+  .ctr{text-align:center;}
+  .box{border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:16px 0;background:#fbfcfe;}
+  .box.decision{background:var(--brand-soft);border-color:#cfe0f3;}
+  .box.warn{background:var(--warn-bg);border-color:#f3dfba;}
+  .box.danger{background:var(--danger-bg);border-color:#f2cfcb;}
+  .box.ok{background:var(--ok-bg);border-color:#cbe8d8;}
+  .box .t{font-weight:700;margin-bottom:6px;font-size:14px;}
+  .box.decision .t{color:var(--brand-d);}
+  .box.warn .t{color:var(--warn);}
+  .box.danger .t{color:var(--danger);}
+  .box.ok .t{color:var(--ok);}
+  .box p:last-child,.box ul:last-child{margin-bottom:0;}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:10px;
+    background:var(--brand-soft);color:var(--brand-d);border:1px solid #cfe0f3;margin-left:6px;vertical-align:2px;}
+  .tag.red{background:var(--danger-bg);color:var(--danger);border-color:#f2cfcb;}
+  .tag.green{background:var(--ok-bg);color:var(--ok);border-color:#cbe8d8;}
+  .tag.gray{background:#f4f6f9;color:var(--muted);border-color:#e3e8ef;}
+  .figure{margin:18px 0 8px;border:1px solid var(--line);border-radius:10px;background:#fcfdff;padding:10px 8px 4px;}
+  .figure svg{display:block;width:100%;height:auto;}
+  .cap{font-size:12.5px;color:var(--muted);text-align:center;margin:4px 0 10px;}
+  .lead{font-size:15px;color:var(--ink);background:var(--brand-soft);border-left:4px solid var(--brand);
+    padding:14px 18px;border-radius:0 8px 8px 0;margin:18px 0 8px;}
+  .lead p{margin:0;color:var(--brand-d);}
+  .foot{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);
+    font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;}
+  .toc{background:#fafcfe;border:1px solid var(--line);border-radius:10px;padding:14px 22px;margin:22px 0 6px;}
+  .toc ol{columns:2;column-gap:34px;margin:0;font-size:13.4px;}
+  .toc li{margin:4px 0;color:var(--ink-2);}
+  .toc a{color:var(--ink-2);text-decoration:none;}
+  .toc a:hover{color:var(--brand);}
+  @media print{
+    body{background:#fff;font-size:12px;}
+    .paper{box-shadow:none;margin:0;max-width:none;padding:0;}
+    h2{page-break-after:avoid;}
+    table,.figure,.box{page-break-inside:avoid;}
+  }
+  @media (max-width:720px){
+    .paper{padding:26px 18px;margin:0;}
+    .toc ol{columns:1;}
+    h1{font-size:22px;}
+  }
+  [hidden]{display:none !important;}
+</style>
+</head>
+<body>
+<div class="paper">
+
+  <div class="doc-head">
+    <div class="doc-kicker">技术方案 · 内部评审稿</div>
+    <h1>退费模块与财务流水录入打通方案</h1>
+    <div class="doc-meta">
+      <span>系统：LEXUE 财务管理系统 / 退费审核模块</span>
+      <span>版本：v1.2（后补口径）</span>
+      <span>日期：2026-12-03</span>
+    </div>
+  </div>
+
+  <div class="lead">
+    <p><b>一句话结论：</b>财务在退费后台为某条明细填好「退费方式 + 退款日期 + 资金账户」并保存后，该明细进入财务系统的<b>「退费入账」待确认清单</b>；财务在清单里核对金额、确认科目、点「确认入账」，才生成一条支出流水（科目归到已有的「退费」一级科目下）。以「单号#明细序号」作唯一键，重复确认只会有第一条落地。已入账的单据禁止在退费侧删除，金额与日期也随之锁定。</p>
+  </div>
+
+  <div class="toc">
+    <ol>
+      <li><a href="#s1">现状与要解决的问题</a></li>
+      <li><a href="#s2">设计目标与边界</a></li>
+      <li><a href="#s3">总体方案与调用链</a></li>
+      <li><a href="#s4">数据模型改造</a></li>
+      <li><a href="#s5">字段映射规则</a></li>
+      <li><a href="#s6">触发、幂等与状态机</a></li>
+      <li><a href="#s7">异常处理与内控约束</a></li>
+      <li><a href="#s8">接口定义</a></li>
+      <li><a href="#s9">分期实施与工作量</a></li>
+      <li><a href="#s10">口径确认与遗留事项</a></li>
+    </ol>
+  </div>
+
+  <h2 id="s1">一、现状与要解决的问题</h2>
+
+  <h3>1.1 两个系统目前完全隔离</h3>
+  <table>
+    <thead>
+      <tr><th style="width:22%">对比项</th><th>退费审核模块</th><th>财务管理系统</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>技术栈</td><td>Node 零依赖 HTTP 服务（3000 端口，单实例）</td><td>Flask 3 + SQLAlchemy + Gunicorn（8000 端口，2 worker）</td></tr>
+      <tr><td>存储</td><td>JSON 文件：<code>/home/fin/refund-data/forms/*.json</code></td><td>SQLite：<code>instance/finance_web.db</code>，WAL 模式</td></tr>
+      <tr><td>入口</td><td><code>/refund/</code>（Nginx 反代）</td><td><code>/</code>（Nginx 反代）</td></tr>
+      <tr><td>认证</td><td>老师登录态 + 财务后台管理密码</td><td>Flask-Login 账号体系</td></tr>
+      <tr><td>数据关联</td><td colspan="2" class="ctr"><b>零关联</b>：退费单号、学生姓名在两个库里没有任何交叉字段</td></tr>
+    </tbody>
+  </table>
+
+  <h3>1.2 现在的实际作业方式</h3>
+  <p>财务在退费后台登记完「退费方式 / 退款日期」后，还需要手工到财务系统「流水录入」页再录一遍：选日期、选账户、填摘要、填支出金额、逐级选科目。单据多的时候（线上已出现过一张 29 条明细的单），重复录入工作量与出错概率都很高；漏录则导致账面支出与实际退款不一致。</p>
+
+  <h3>1.3 三个必须解决的技术事实</h3>
+  <ul>
+    <li><b>流水表没有来源字段。</b><code>transactions</code> 只有日期、账户、摘要、收支、余额、note1~5、创建人。不加入来源标识，就无法判断「这条流水是不是退费模块生成的」，也无法做幂等，重试一次就多一条支出。</li>
+    <li><b>收支是两列正数。</b>模型约束「收入、支出不能为负数，且不能同时为 0」，退费只能用 <code>expense</code> 列表达，金额为 0 的明细必须跳过而不是写成 0。</li>
+    <li><b>余额是冗余字段。</b><code>balance_after</code> 需要按账户、按日期重算（<code>Transaction.recalculate_balances</code>），不能在插入时随手赋值，否则后续同账户流水的余额链会断。</li>
+  </ul>
+
+  <div class="box ok">
+    <div class="t">有利条件：科目体系已经预留了退费口子</div>
+    <p>线上 <code>note1_options</code> 中已存在 <b>「退费」一级科目</b>，二级为：幼儿园、课后营、steam、音乐剧、餐费、素质课。<code>note2</code> 是课程/项目（26 个选项，如 steam餐费、课后营餐费、主持、书法、篮球），<code>note4</code> 是板块（幼儿园、课后营、素质课、音乐剧等）。退费明细里的「课程名称」正好可以映射到这套体系，不需要新建科目框架；建议补一个兜底二级科目，且<b>可后补</b>，不影响上线。</p>
+  </div>
+
+  <h2 id="s2">二、设计目标与边界</h2>
+
+  <h3>2.1 目标</h3>
+  <ol>
+    <li><b>一次录入、两边一致。</b>财务在退费后台登记后，该笔自动进入财务系统的「退费入账」清单，不再手工誊抄摘要、金额、科目。</li>
+    <li><b>逐笔可追溯。</b>每条流水能反查到退费单号、明细序号、学生、班级、课程，点得回去。</li>
+    <li><b>绝不重复入账。</b>网络重试、页面重复点击、批量补录都不能产生第二条同源流水。</li>
+    <li><b>核对在前、落库在后。</b>清单里可逐条复核金额与科目，确认前就能发现错误并改掉，不留错账。</li>
+    <li><b>账不能乱。</b>已入账的单据不允许在退费侧删除或改动金额，避免账实不符且无痕迹。</li>
+  </ol>
+
+  <h3>2.2 明确不做（本期边界）</h3>
+  <ul>
+    <li>不做复式记账、不做借贷凭证，仍沿用现有「收支两条线」的现金流水模型。</li>
+    <li>不做学费收入与退费的跨期勾稽（收入按收款日、退费按退款日，各自入账）。</li>
+    <li>不改造 <code>note1~5</code> 的字段语义，只在其上做取值映射。</li>
+    <li>不在退费侧做「冲销/红字」，需要冲销时走财务系统原有的编辑、删除流水功能。</li>
+  </ul>
+
+  <h2 id="s3">三、总体方案与调用链</h2>
+
+  <h3>3.1 触发点的选择</h3>
+  <p>「退完费」在本系统里有三个可能的时间点，含义完全不同：</p>
+  <table>
+    <thead><tr><th style="width:26%">候选触发点</th><th>含义</th><th style="width:32%">是否适合作入账依据</th></tr></thead>
+    <tbody>
+      <tr><td>双方签字完成（<code>completed</code>）</td><td>审批通过，但钱还没退、也不知道走哪个渠道、哪天退</td><td>不适合：无日期、无账户依据</td></tr>
+      <tr><td><b>财务登记退费信息</b><span class="tag green">采用</span></td><td>已确定实际退款方式、退款日期与出款账户，钱已付出</td><td><b>适合</b>：日期、金额、账户三要素齐全</td></tr>
+      <tr><td>单据全部明细登记完成</td><td>整单退完</td><td>不适合：分批退款时会延迟，账面长期挂空</td></tr>
+    </tbody>
+  </table>
+  <p>因此触发点定为：<b>某条明细保存「退费方式 + 退款日期 + 资金账户」后，进入待确认清单</b>。这与现有的「允许部分登记」天然吻合——退一笔、确认一笔、记一笔，不需要等整单退完。</p>
+
+  <h3>3.2 调用链（财务侧拉取模式）</h3>
+  <div class="figure">
+    <svg viewBox="0 0 840 400" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, sans-serif">
+      <defs>
+        <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 z" fill="#7d93ad"/>
+        </marker>
+        <marker id="ar2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 z" fill="#0e7a4a"/>
+        </marker>
+      </defs>
+
+      <text x="20" y="24" font-size="12" fill="#6b7a90" letter-spacing="1">业务侧（退费模块 · Node :3000）</text>
+      <rect x="20" y="36" width="200" height="64" rx="9" fill="#f2f6fb" stroke="#cfdceb"/>
+      <text x="120" y="62" font-size="13" fill="#1c2434" text-anchor="middle" font-weight="700">财务登记退费信息</text>
+      <text x="120" y="82" font-size="11.5" fill="#6b7a90" text-anchor="middle">方式 · 日期 · 资金账户（手选）</text>
+
+      <rect x="252" y="36" width="200" height="64" rx="9" fill="#fff8ec" stroke="#f3dfba"/>
+      <text x="352" y="62" font-size="13" fill="#8a5a10" text-anchor="middle" font-weight="700">明细标记「待确认」</text>
+      <text x="352" y="82" font-size="11.5" fill="#a98448" text-anchor="middle">pending，等待财务复核</text>
+
+      <rect x="484" y="36" width="200" height="64" rx="9" fill="#eef4fb" stroke="#b9d2ec"/>
+      <text x="584" y="62" font-size="13" fill="#123964" text-anchor="middle" font-weight="700">只读接口</text>
+      <text x="584" y="82" font-size="11.5" fill="#6b7a90" text-anchor="middle">GET /api/internal/pending</text>
+
+      <line x1="220" y1="68" x2="246" y2="68" stroke="#7d93ad" stroke-width="1.6" marker-end="url(#ar)"/>
+      <line x1="452" y1="68" x2="478" y2="68" stroke="#7d93ad" stroke-width="1.6" marker-end="url(#ar)"/>
+
+      <text x="20" y="152" font-size="12" fill="#6b7a90" letter-spacing="1">财务系统（Flask :8000）</text>
+
+      <rect x="484" y="164" width="200" height="64" rx="9" fill="#f2f6fb" stroke="#cfdceb"/>
+      <text x="584" y="190" font-size="13" fill="#1c2434" text-anchor="middle" font-weight="700">「退费入账」清单</text>
+      <text x="584" y="210" font-size="11.5" fill="#6b7a90" text-anchor="middle">单条 / 批量确认，可改账户与科目</text>
+
+      <rect x="252" y="164" width="200" height="64" rx="9" fill="#f2f6fb" stroke="#cfdceb"/>
+      <text x="352" y="190" font-size="13" fill="#1c2434" text-anchor="middle" font-weight="700">核对金额与科目</text>
+      <text x="352" y="210" font-size="11.5" fill="#6b7a90" text-anchor="middle">点「确认入账」</text>
+
+      <rect x="20" y="164" width="200" height="64" rx="9" fill="#eef4fb" stroke="#b9d2ec"/>
+      <text x="120" y="190" font-size="13" fill="#123964" text-anchor="middle" font-weight="700">写流水</text>
+      <text x="120" y="210" font-size="11.5" fill="#6b7a90" text-anchor="middle">transactions + 唯一索引 source_ref</text>
+
+      <line x1="584" y1="100" x2="584" y2="158" stroke="#7d93ad" stroke-width="1.6" marker-end="url(#ar)"/>
+      <text x="592" y="134" font-size="11" fill="#7d93ad">拉取</text>
+
+      <line x1="484" y1="196" x2="458" y2="196" stroke="#7d93ad" stroke-width="1.6" marker-end="url(#ar)"/>
+      <line x1="252" y1="196" x2="226" y2="196" stroke="#7d93ad" stroke-width="1.6" marker-end="url(#ar)"/>
+
+      <rect x="20" y="286" width="200" height="58" rx="9" fill="#f0f9f4" stroke="#cbe8d8"/>
+      <text x="120" y="310" font-size="13" fill="#0e7a4a" text-anchor="middle" font-weight="700">回写「已入账」</text>
+      <text x="120" y="329" font-size="11.5" fill="#5c7f6c" text-anchor="middle">postedTxnId / postedAt</text>
+
+      <line x1="120" y1="228" x2="120" y2="280" stroke="#0e7a4a" stroke-width="1.6" marker-end="url(#ar2)"/>
+
+      <path d="M220,315 L580,315 L580,234" stroke="#0e7a4a" stroke-width="1.4" stroke-dasharray="4 4" fill="none" marker-end="url(#ar2)"/>
+      <text x="356" y="307" font-size="11" fill="#0e7a4a" text-anchor="middle">状态回传：清单与退费单保持一致</text>
+    </svg>
+    <div class="cap">图 1　登记 → 待确认 → 财务复核 → 落库 → 回写状态的完整链路</div>
+  </div>
+
+  <h3>3.3 为什么用「财务侧拉取」而不是「退费侧推送」</h3>
+  <table>
+    <thead><tr><th style="width:20%">方案</th><th>做法</th><th style="width:30%">评价</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>退费侧推送<span class="tag gray">已弃用</span></td>
+        <td>登记保存后由退费服务直接调财务系统写入流水</td>
+        <td>登记即落账，无人复核；且账户需事前全部映射好，与「登记时手选账户」冲突</td>
+      </tr>
+      <tr>
+        <td><b>财务侧拉取</b><span class="tag green">采用</span></td>
+        <td>退费侧只把明细标为「待确认」；财务在「退费入账」页拉取清单，核对后确认落库</td>
+        <td>复核在前、责任清晰；账户与科目可在确认时调整；退费登记不依赖财务系统可用性</td>
+      </tr>
+      <tr>
+        <td>定时扫描对账</td>
+        <td>cron 定期扫两端差异自动补账</td>
+        <td>无人为判断，入错账后才发现；排错困难，不适合作为主通道</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>拉取模式下，退费服务的职责收敛为「记录事实 + 提供只读清单 + 接收状态回写」，不掌握写账权限；财务系统仍是唯一的账务入口，符合职责分离。</p>
+
+  <h2 id="s4">四、数据模型改造</h2>
+
+  <h3>4.1 财务系统：transactions 表新增两列</h3>
+  <table>
+    <thead><tr><th style="width:16%">字段</th><th style="width:16%">类型</th><th>用途</th><th style="width:26%">约束</th></tr></thead>
+    <tbody>
+      <tr><td><code>source</code></td><td>String(20)</td><td>来源标记：<code>manual</code>（手工录入，默认）/ <code>refund</code>（退费入账确认生成）</td><td>默认 <code>'manual'</code>，建索引</td></tr>
+      <tr><td><code>source_ref</code></td><td>String(64)</td><td>来源唯一键：<code>R2026120037#3</code>（单号#明细序号）</td><td><b>唯一索引</b>，允许 NULL（手工流水不占用）</td></tr>
+    </tbody>
+  </table>
+  <p>迁移脚本新增一个 Alembic 版本，两步都要做：<code>add_column</code> 两个字段 + <code>create_index</code> 唯一索引。SQLite 的唯一索引对多行 NULL 不冲突，因此手工流水的 <code>source_ref</code> 全空也不会互相顶掉。</p>
+
+  <h3>4.2 退费模块：明细新增字段</h3>
+  <table>
+    <thead><tr><th style="width:22%">字段</th><th>含义</th><th style="width:32%">取值</th></tr></thead>
+    <tbody>
+      <tr><td><code>refundAccountId</code></td><td>登记时手选的资金账户</td><td>财务系统 <code>accounts.id</code>；默认按退款方式预选，可改</td></tr>
+      <tr><td><code>refundAccountName</code></td><td>账户名称冗余</td><td>「微信」「中信」等，便于清单与打印单直接回显，不必每次跨服务查名字</td></tr>
+      <tr><td><code>postedTxnId</code></td><td>财务系统流水 ID</td><td>数字字符串；空表示未入账</td></tr>
+      <tr><td><code>postedAt</code></td><td>入账时间戳</td><td>毫秒；空表示未入账</td></tr>
+      <tr><td><code>postError</code></td><td>最近一次确认入账的失败原因</td><td>如「财务系统写库失败」，成功入账后清空</td></tr>
+      <tr><td><code>postSkipped</code></td><td>无需入账标记</td><td>金额为 0 的明细，或财务在清单里点「忽略」并填写原因的明细</td></tr>
+      <tr><td><code>postSkipReason</code></td><td>忽略原因</td><td>如「线下已手工入账」「测试单据」</td></tr>
+    </tbody>
+  </table>
+
+  <div class="box danger">
+    <div class="t">实现陷阱：新字段必须加入字段保留白名单</div>
+    <p><code>cleanItem()</code> 只保留 <code>ITEM_FIELDS</code> 里列出的键，其余一律丢弃。本轮改造前刚踩过一次同类问题——「退费方式/日期/备注」不加白名单会被读一次就清空。这四个新字段必须同步加入保留集合，否则入账状态每次读取都会丢失，表现为「明明入账成功，刷新后又变成待入账」，进而重复入账。</p>
+  </div>
+
+  <h3>4.3 系统操作人</h3>
+  <p><code>created_by</code> 指向 <code>users</code> 表。建议新建一个名为「退费系统」的账号（<code>is_admin=false</code>，<code>password_hash</code> 置为不可校验的占位值，无法登录），确认入账生成的流水统一挂在该账号下，列表页与导出表都能一眼看出是系统生成。若要保留具体财务人员，则把退费后台当前登录的管理密码身份映射到配置的 <code>REFUND_OPERATOR_USER_ID</code>，二者选其一。</p>
+
+  <h2 id="s5">五、字段映射规则</h2>
+
+  <h3>5.1 流水字段逐项映射</h3>
+  <table>
+    <thead><tr><th style="width:15%">流水字段</th><th style="width:30%">取值来源</th><th>规则说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>date</code></td><td>明细 <code>refundDate</code></td><td>「2026年12月3日」解析为 <code>2026-12-03</code>。按<b>实际退款日</b>入账，跨月退费自然落在退款当月，不做追溯调整</td></tr>
+      <tr><td><code>account_id</code></td><td>明细 <code>refundAccountId</code></td><td>登记时手选、确认入账时可改；缺失则不允许确认落库</td></tr>
+      <tr><td><code>summary</code></td><td>模板拼接</td><td><code>退费-{学生姓名}-{课程名称}（{退费方式}）</code>，如「退费-邱恩骅-26暑假营（现金）」；超长截断至 200 字符</td></tr>
+      <tr><td><code>income</code></td><td>常量</td><td><code>0</code>（退费只出不进）</td></tr>
+      <tr><td><code>expense</code></td><td>明细 <code>refundTotal</code></td><td>保留两位小数；<b>为 0 时跳过入账</b>并标记 <code>postSkipped</code>，因为模型拒绝收支同时为 0</td></tr>
+      <tr><td><code>balance_after</code></td><td>系统重算</td><td>插入后调用 <code>recalculate_balances(account_id, date)</code>，不手工赋值</td></tr>
+      <tr><td><code>note1</code></td><td>课程 → 退费二级科目</td><td><code>退费-{二级}</code>，如「退费-课后营」；兜底「退费-其他」（该二级项<b>可后补</b>，未补时留空待手选）</td></tr>
+      <tr><td><code>note2</code></td><td>明细 <code>courseName</code> 原值</td><td>尽量与现有 26 个课程选项对齐，便于按课程统计退费率</td></tr>
+      <tr><td><code>note3</code></td><td>留空</td><td>现有体系未使用</td></tr>
+      <tr><td><code>note4</code></td><td>课程 → 板块</td><td>幼儿园 / 课后营 / 素质课 / 音乐剧；无法判定留空</td></tr>
+      <tr><td><code>note5</code></td><td><code>{单号}#{序号} {班级}</code></td><td>列表页搜索单号即可命中该笔流水，作为无外键情况下的反查通道</td></tr>
+      <tr><td><code>source</code></td><td>常量</td><td><code>refund</code></td></tr>
+      <tr><td><code>source_ref</code></td><td><code>{单号}#{序号}</code></td><td>唯一键，幂等依据</td></tr>
+      <tr><td><code>created_by</code></td><td>系统账号</td><td>「退费系统」用户</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.2 资金账户：登记时手选，默认值仅作预选</h3>
+  <p>现有账户共 8 个：中信-监、中信、YYD、BW、YS、经营1、微信、经营2。<b>没有现金账户，也没有支付宝账户</b>。按已确认的口径，账户不由系统硬编码映射，而是<b>财务在登记退费信息时逐条选择</b>，系统只给一个预选值减少点击：</p>
+  <table>
+    <thead><tr><th style="width:18%">退款方式</th><th style="width:24%">预选账户</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>微信</td><td>微信（id=7）</td><td>命中率最高，基本不用改</td></tr>
+      <tr><td>银行转账</td><td>上次该方式使用的账户</td><td>首次默认「中信」；若分多个银行账户，财务按实际出款行改选</td></tr>
+      <tr><td>现金</td><td>上次该方式使用的账户</td><td>建议新建「现金」账户；<b>可后补</b>，未建期间只能临时挂到现有账户，并在备注注明实际渠道</td></tr>
+      <tr><td>支付宝</td><td>上次该方式使用的账户</td><td>建议新建；<b>可后补</b>。若实际不走支付宝，建议从退费方式选项里直接去掉，减少误选</td></tr>
+    </tbody>
+  </table>
+  <p>账户下拉的选项来自财务系统（<code>GET /internal/refund/meta</code>），退费服务本地缓存，登记页打开时刷新一次。若财务系统不可达，登记页提示「账户列表加载失败，请稍后重试」，<b>不允许凭空填写</b>——避免写入一个不存在的 <code>account_id</code>。</p>
+  <p>这样做的好处是：账户选择权留在财务手里，出现「实际从 A 行付款、系统默认 B 行」的情况时当场就能改对；代价是每笔退费多一次下拉操作，预选值把这个成本压到最低。</p>
+
+  <h3>5.3 课程名称 → 退费科目</h3>
+  <p>退费单里的课程名称是自由文本（线上实际出现过「课后营」「26暑假营」「11」），而科目是固定枚举，必须做「关键词匹配 + 兜底」：</p>
+  <table>
+    <thead><tr><th style="width:26%">匹配关键词</th><th style="width:22%">note1 二级</th><th>note4 板块</th></tr></thead>
+    <tbody>
+      <tr><td>幼儿园、托育、晚托</td><td>幼儿园</td><td>幼儿园</td></tr>
+      <tr><td>课后营、课后</td><td>课后营</td><td>课后营</td></tr>
+      <tr><td>steam（不分大小写）、全steam、春steam、暑steam</td><td>steam</td><td>素质课</td></tr>
+      <tr><td>音乐剧</td><td>音乐剧</td><td>音乐剧</td></tr>
+      <tr><td>餐费</td><td>餐费</td><td>—</td></tr>
+      <tr><td>素质课、美术、书法、乐高、篮球、识字、演讲、专注力、钢琴、主持</td><td>素质课</td><td>素质课</td></tr>
+      <tr><td>以上均未命中</td><td><b>其他</b>；该二级项尚未补时留空，由财务在确认时手选</td><td>留空</td></tr>
+    </tbody>
+  </table>
+  <div class="box warn">
+    <div class="t">「退费-其他」二级科目：建议补，但可以后补</div>
+    <p>现有「退费」一级只有 6 个二级（幼儿园、课后营、steam、音乐剧、餐费、素质课）。<b>暂不补也不会阻塞登记与上线</b>：课程名未命中时科目留空，清单里该行显示「科目待指定」，财务确认入账前手选一个现有二级即可。<b>补上之后无需改代码、无需重启</b>，下一次打开确认页就自动预填「退费-其他」。代价是：未匹配的课程（如「26暑假营」「11」）每笔多一次下拉选择。补的动作在「设置 → 备注选项」里点几下即可。</p>
+  </div>
+
+  <h2 id="s6">六、触发、幂等与状态机</h2>
+
+  <h3>6.1 明细级状态机</h3>
+  <div class="figure">
+    <svg viewBox="0 0 840 268" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, sans-serif">
+      <defs>
+        <marker id="b1" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 z" fill="#7d93ad"/>
+        </marker>
+        <marker id="b3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 z" fill="#0e7a4a"/>
+        </marker>
+      </defs>
+      <rect x="250" y="52" width="150" height="56" rx="28" fill="#fff8ec" stroke="#f3dfba"/>
+      <text x="325" y="77" font-size="12.5" fill="#8a5a10" text-anchor="middle" font-weight="700">待确认</text>
+      <text x="325" y="94" font-size="10.5" fill="#a98448" text-anchor="middle">pending</text>
+
+      <rect x="30" y="52" width="150" height="56" rx="28" fill="#f4f6f9" stroke="#dbe2ec"/>
+      <text x="105" y="77" font-size="12.5" fill="#5b6a80" text-anchor="middle">未登记</text>
+      <text x="105" y="94" font-size="10.5" fill="#8895a8" text-anchor="middle">无方式或日期</text>
+
+      <rect x="470" y="52" width="150" height="56" rx="28" fill="#f0f9f4" stroke="#cbe8d8"/>
+      <text x="545" y="77" font-size="12.5" fill="#0e7a4a" text-anchor="middle" font-weight="700">已入账</text>
+      <text x="545" y="94" font-size="10.5" fill="#5c8f74" text-anchor="middle">posted 终态</text>
+
+      <rect x="250" y="176" width="150" height="52" rx="26" fill="#f4f6f9" stroke="#dbe2ec"/>
+      <text x="325" y="199" font-size="12.5" fill="#5b6a80" text-anchor="middle" font-weight="700">无需入账</text>
+      <text x="325" y="215" font-size="10.5" fill="#8895a8" text-anchor="middle">金额为 0 或人工忽略</text>
+
+      <line x1="180" y1="80" x2="244" y2="80" stroke="#7d93ad" stroke-width="1.6" marker-end="url(#b1)"/>
+      <text x="212" y="72" font-size="10.5" fill="#7d93ad" text-anchor="middle">登记</text>
+
+      <line x1="400" y1="80" x2="464" y2="80" stroke="#0e7a4a" stroke-width="1.6" marker-end="url(#b3)"/>
+      <text x="432" y="72" font-size="10.5" fill="#0e7a4a" text-anchor="middle">确认入账</text>
+
+      <line x1="325" y1="108" x2="325" y2="170" stroke="#7d93ad" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#b1)"/>
+      <text x="333" y="146" font-size="10.5" fill="#7d93ad">金额 0 / 忽略</text>
+
+      <text x="640" y="84" font-size="11" fill="#7d93ad">已入账后金额与日期在退费侧锁定，</text>
+      <text x="640" y="102" font-size="11" fill="#7d93ad">需更正时到财务系统改流水。</text>
+    </svg>
+    <div class="cap">图 2　退费明细的四种状态（确认入账是唯一落库入口，落库后不可回退）</div>
+  </div>
+
+  <h3>6.2 幂等设计</h3>
+  <ul>
+    <li><b>唯一键</b>：<code>source_ref = R2026120037#3</code>，财务系统 <code>transactions</code> 上建唯一索引。确认入账写库时若已存在，捕获约束冲突 → 查出已有流水 → 视为成功并回写 ID，不产生第二条。</li>
+    <li><b>清单过滤</b>：拉取待确认清单时排除 <code>postedTxnId</code> 非空与 <code>postSkipped</code> 为真的明细，已处理过的不会再次出现。</li>
+    <li><b>并发</b>：两名财务同时点同一行，或同一行被重复提交，最终由唯一索引兜底，应用层判断只做体验优化，不作为正确性依据。</li>
+    <li><b>批量确认逐条独立提交</b>：一张单据勾选 29 条一起确认，每条单独事务，某条失败只回滚该条并在行内标红，其余正常落库，不必整批重来。</li>
+    <li><b>回写失败自愈</b>：流水已写入但回写退费服务失败时，退费单仍显示待确认；下次拉取清单时按 <code>source_ref</code> 反查流水表，发现已存在即自动补写状态，不需要人工干预。</li>
+  </ul>
+
+  <h3>6.3 什么时候会「重复确认」</h3>
+  <p>财务修改待确认明细的金额或日期后再次确认，命中的仍是同一个 <code>source_ref</code>，因此不会新增流水；若该笔已入账，退费侧直接锁定，修改会被拒绝（见 7.3）。真正需要人工处理的是「流水已在财务系统被删掉、但退费侧仍显示已入账」——这种情况在退费后台把该明细重置为待确认即可重新入账，重置操作记入审计日志。</p>
+
+  <h2 id="s7">七、异常处理与内控约束</h2>
+
+  <h3>7.1 异常场景与应对</h3>
+  <table>
+    <thead><tr><th style="width:26%">场景</th><th style="width:32%">表现</th><th>处理</th></tr></thead>
+    <tbody>
+      <tr><td>退费服务不可达（清单页拉取失败）</td><td>「退费入账」页提示「退费服务暂时不可用」，清单为空</td><td>不影响财务系统其他功能，稍后刷新即可；已确认过的流水不受影响</td></tr>
+      <tr><td>登记时财务系统不可达，取不到账户列表</td><td>登记弹窗的账户下拉为空并提示「账户列表加载失败」</td><td><b>阻止提交</b>，不允许凭空填 <code>account_id</code>；财务系统恢复后重开弹窗即可</td></tr>
+      <tr><td>确认入账时写库异常（锁等待超时等）</td><td>页面报错，该行仍留在清单中，未产生流水</td><td>直接重试；<code>busy_timeout</code> 已设 15 秒，正常不会触发</td></tr>
+      <tr><td>流水已写入但回写退费服务失败</td><td>财务系统提示「已入账，状态回传失败」</td><td>下次拉取清单时按 <code>source_ref</code> 反查自动纠正，无需人工</td></tr>
+      <tr><td>金额为 0</td><td>不进清单，明细直接标 <code>postSkipped</code></td><td>无需处理；金额后续被改大时自动重新进入清单</td></tr>
+      <tr><td>唯一键已存在</td><td>写库冲突被捕获，返回已有流水</td><td>视为成功，页面提示「该笔已入账」</td></tr>
+      <tr><td>未选资金账户</td><td>确认按钮不可点，行内红字提示</td><td>选择账户后确认；账户是落库的必要条件</td></tr>
+      <tr><td>课程无法匹配科目</td><td>科目预填「退费-其他」</td><td>兜底项存在即可正常入账；财务可在确认时改选其他二级科目</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.2 删除保护</h3>
+  <p>上一轮刚上线的「财务后台删除测试单据」需要加一道闸：<b>单据内存在已入账明细时，禁止删除</b>，返回 409 并提示「该单据已入账 N 笔流水，请先在财务系统冲销后再删除」。理由很直接——退费单删掉后流水还在，账面支出找不到依据；反过来自动删流水，又等于让业务侧能销毁财务凭证。宁可拦住，让人工处理。</p>
+
+  <h3>7.3 修改保护</h3>
+  <ul>
+    <li>明细已入账后，退费方式、退款日期、金额三项在退费侧<b>锁定</b>，登记接口拒绝该条修改并返回具体行号。</li>
+    <li>待确认状态下可自由修改，改完清单跟着变（清单是实时拉取的，不存副本）。</li>
+    <li>备注（<code>refundNote</code>）不受限制，可随时补银行流水号。</li>
+    <li>确需更正金额或日期时，在财务系统删除该条流水 → 回退费后台把该明细重置为「待确认」→ 重新确认入账。重置操作写审计日志，责任在财务侧。</li>
+  </ul>
+
+  <h3>7.4 历史单据如何处理</h3>
+  <p>上线前已经登记过退费信息的单据（线上 <code>R2026110037</code> 已有「微信 / 2026年11月4日」），不需要单独补录：只要明细符合「已登记 + 未入账 + 未跳过」，上线后会自动出现在「退费入账」清单里，财务逐条核对处理即可。</p>
+  <div class="box warn">
+    <div class="t">清单里混入「线下已入账」的历史笔时，用忽略而不是确认</div>
+    <p>历史上财务可能已经手工录过这些退费。核对时如果发现账面已有对应支出，点「忽略」并填写原因（如「线下已手工入账」），明细即标为 <code>postSkipped</code>，不再出现在清单里。当前线上流水表为空，首次上线不存在这个问题；但未来任何一次停用后重启，都要按这条处理。</p>
+  </div>
+
+  <h3>7.5 权限与安全</h3>
+  <ul>
+    <li><b>退费侧只读 + 收状态</b>：对外提供「待确认清单查询」与「状态回写」两类接口，不提供写账能力；写账只在财务系统内发生，符合职责分离。</li>
+    <li><b>财务系统新增页面需登录且限管理员</b>：<code>/refund-inbox</code> 走 Flask-Login + <code>is_admin</code> 校验，普通账号看不到。</li>
+    <li><b>机器间调用用共享密钥</b>：请求头 <code>X-Refund-Token</code> 与两边 env 的 <code>REFUND_BRIDGE_TOKEN</code> 一致，并校验来源 IP 为 <code>127.0.0.1</code>；密钥不入库、不进 Git。</li>
+    <li><b>路径不暴露公网</b>：Nginx 增加 <code>location /internal/ { deny all; }</code> 与 <code>location /api/internal/ { deny all; }</code>，只允许容器内回环访问。</li>
+  </ul>
+
+  <h2 id="s8">八、接口定义</h2>
+  <p>三个接口、两个方向，都用同一把 <code>REFUND_BRIDGE_TOKEN</code>，只允许回环地址调用。</p>
+
+  <h3>8.1 账户与预选值（退费服务 → 财务系统）</h3>
+  <p>登记弹窗打开时拉取，用于渲染资金账户下拉与默认值。拉取失败则不允许提交。</p>
+  <pre><code>GET /internal/refund/meta
+X-Refund-Token: &lt;REFUND_BRIDGE_TOKEN&gt;
+
+200 OK
+{ "accounts": [{"id":7,"name":"微信"},{"id":2,"name":"中信"}, ...],
+  "preselect": {"微信": 7},
+  "courseRules": [{"match":["课后营","课后"],"note1Child":"课后营","note4":"课后营"}, ...],
+  "operatorUserId": 3 }</code></pre>
+
+  <h3>8.2 待确认清单（财务系统 → 退费服务）</h3>
+  <p>只返回「已登记 + 未入账 + 未跳过」的明细，金额与账户已由登记人填好，财务复核时可直接改。</p>
+  <pre><code>GET /api/internal/pending
+X-Refund-Token: &lt;REFUND_BRIDGE_TOKEN&gt;
+
+200 OK
+{ "items": [
+    { "sourceRef": "R2026120037#3", "formId": "R2026120037", "itemIndex": 2,
+      "date": "2026-12-03", "amount": 220.00, "payMethod": "微信",
+      "accountId": 7, "accountName": "微信",
+      "studentName": "邱恩骅", "className": "1班", "courseName": "26暑假营",
+      "submitterName": "财务Amber", "registeredAt": 1796289302242 }
+  ],
+  "total": 1 }</code></pre>
+
+  <h3>8.3 状态回写（财务系统 → 退费服务）</h3>
+  <p>写库成功后调用，把流水 ID 落到明细上；忽略操作也走同一入口，附原因。</p>
+  <pre><code>POST /api/internal/mark-posted
+X-Refund-Token: &lt;REFUND_BRIDGE_TOKEN&gt;
+{ "results": [ {"sourceRef":"R2026120037#3","transactionId":128} ] }
+
+200 OK
+{ "ok": true, "updated": 1 }
+
+POST /api/internal/mark-skipped
+{ "results": [ {"sourceRef":"R2026110037#1","reason":"线下已手工入账"} ] }</code></pre>
+  <p>回写按 <code>sourceRef</code> 定位到具体单据与明细序号。若回写失败，财务系统提示「已入账，状态回传失败」，下次拉取清单时按 <code>source_ref</code> 反查流水表自动补齐，不阻塞后续操作。</p>
+
+  <h2 id="s9">九、分期实施与工作量</h2>
+
+  <table>
+    <thead><tr><th style="width:12%">阶段</th><th style="width:38%">内容</th><th style="width:14%">工作量</th><th>交付判定</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>P0</b><br>打通主链路</td>
+        <td>transactions 加 <code>source/source_ref</code> 与唯一索引（Alembic 迁移）；财务系统新增「退费入账」页面与拉取、确认、忽略；退费侧新增待确认接口与状态回写接口、四个状态字段与白名单、登记弹窗加资金账户下拉（含 meta 拉取与缓存）</td>
+        <td>约 2 人日</td>
+        <td>登记一条明细并在清单里确认 → 生成一条正确支出流水；重复确认不新增；忽略后可填原因；财务系统断开时登记页拒绝提交而不是写入脏账户</td>
+      </tr>
+      <tr>
+        <td><b>P1</b><br>可运维</td>
+        <td>退费后台列表显示「待确认 / 已入账」与筛选；删除与修改保护；审计日志（含重置为待确认）；财务系统流水列表增加来源列与 <code>source=refund</code> 筛选；系统操作人账号</td>
+        <td>约 0.5 人日</td>
+        <td>29 条明细的单据可批量确认；已入账单据删除被拦截；流水列表能筛出全部退费流水并点回单号</td>
+      </tr>
+      <tr>
+        <td><b>P2</b><br>可选增强</td>
+        <td>两端笔数与金额的每日核对告警；按单据合并一条流水；科目映射与预选账户的可视化维护；清单按日期/校区筛选</td>
+        <td>按需</td>
+        <td>财务可在不改代码的前提下调整预选与映射</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>9.1 上线顺序（必须按此顺序，不可颠倒）</h3>
+  <ol>
+    <li>财务系统：跑迁移 → 建「退费系统」账号 → 配置 <code>REFUND_BRIDGE_TOKEN</code>。<br><span class="muted" style="font-size:12.5px">以下两项可后补、不影响上线：补「退费-其他」二级科目；建「现金」「支付宝」账户。</span></li>
+    <li>退费模块：部署新版本，配置 <code>FINANCE_INTERNAL_URL</code> 与同一把 token。此时登记弹窗开始出现资金账户下拉。</li>
+    <li>财务系统：部署「退费入账」页面，菜单入口开放给财务账号。</li>
+    <li>历史清单：上线时已有 1 条已登记明细会自动出现在清单，财务逐条核对后确认或忽略。</li>
+  </ol>
+  <p>两个版本分开部署，中间存在一个「退费侧已记录账户、财务侧还看不到清单」的短暂窗口，此时登记的数据不会丢，页面一上线就会出现在清单里，因此不需要额外的开关过渡。</p>
+
+  <h3>9.2 回滚</h3>
+  <ul>
+    <li>财务系统回滚页面代码即可停止确认入账，已写入的流水与 <code>source_ref</code> 不受影响。</li>
+    <li>退费侧回滚后，明细上多出的账户与状态字段对旧代码无害（旧代码不读不写），只是不再进入清单。</li>
+    <li>已生成的流水如判定有误，按 <code>source_ref</code> 精确定位后由财务在流水列表删除，再把退费明细重置为待确认即可重走流程。</li>
+  </ul>
+
+  <h2 id="s10">十、口径确认与遗留事项</h2>
+
+  <h3>10.1 已确认（2026-12-03）</h3>
+  <table>
+    <thead><tr><th style="width:6%">序</th><th style="width:30%">事项</th><th>结论</th></tr></thead>
+    <tbody>
+      <tr><td class="ctr">1</td><td>入账方式</td><td><b>生成待确认清单</b>，财务在财务系统逐条或批量复核后确认落库，不做自动入账</td></tr>
+      <tr><td class="ctr">2</td><td>流水粒度</td><td><b>按明细逐笔</b>，一条退费明细对应一条支出流水，与银行流水一一对应</td></tr>
+      <tr><td class="ctr">3</td><td>资金账户</td><td><b>登记时手选</b>，系统仅按退款方式给预选值，财务可改；确认入账时还可再改一次</td></tr>
+    </tbody>
+  </table>
+
+  <h3>10.2 仍需确认</h3>
+  <table>
+    <thead><tr><th style="width:6%">序</th><th style="width:26%">事项</th><th style="width:14%">可否后补</th><th style="width:26%">建议</th><th>暂不做的实际表现</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="ctr">1</td>
+        <td>给「退费」补一个「其他」二级科目</td>
+        <td><span class="tag green">可后补</span></td>
+        <td>建议补，点几下即可</td>
+        <td>未匹配课程（「26暑假营」「11」等）的科目留空，确认页显示「待指定」，财务手选后才能确认；补上后自动预填，不阻塞登记</td>
+      </tr>
+      <tr>
+        <td class="ctr">2</td>
+        <td>新建「现金」「支付宝」账户</td>
+        <td><span class="tag green">可后补</span></td>
+        <td>建议建；不走支付宝可从退费方式里去掉</td>
+        <td>这两种退款方式只能临时挂到某个现有账户，需在备注注明实际渠道；补建后新流水正常，已挂错的历史流水需人工改（改后余额自动重算）</td>
+      </tr>
+      <tr>
+        <td class="ctr">3</td>
+        <td>确认入账时流水的创建人</td>
+        <td><span class="tag red">需现在定</span></td>
+        <td>新建「退费系统」不可登录账号，流水统一挂其名下</td>
+        <td>只能取财务个人账号，责任归属会混，且换人后历史流水归属不一致</td>
+      </tr>
+      <tr>
+        <td class="ctr">4</td>
+        <td>「退费入账」菜单的可见范围</td>
+        <td><span class="tag red">需现在定</span></td>
+        <td>仅 <code>is_admin</code> 账号可见</td>
+        <td>普通账号也能看到退费明细与金额，并可确认入账</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>10.3 第 1、2 项后补的前提（必须写进代码）</h3>
+  <p>后补能成立不是靠人记着，而是靠三处实现细节。这三条在 P0 阶段就要落地，否则后补会变成改代码发版：</p>
+  <ol>
+    <li><b>账户与科目都实时读财务系统主数据</b>，不写死在配置或常量里。退费侧的账户下拉取 <code>/internal/refund/meta</code>；确认页的科目下拉直接读 <code>note1_options</code>（退费一级下）。因此新账户、新二级项补进去，下一次打开页面就出现，无需重启任何服务。</li>
+    <li><b>科目允许「待指定」，只在确认时校验</b>。登记环节不校验科目是否匹配得到；清单里允许该行科目为空并标黄，点「确认入账」时才要求必须已选。这样缺兜底科目不会阻塞登记，也不会产生错科目流水。</li>
+    <li><b>账户确认前可改，并保留原始退费方式</b>。摘要末尾固定带括号包裹的退费方式（如「退费-邱恩骅-26暑假营（现金）」），即使现金暂时挂在银行户上，事后按摘要里的「现金」二字也能筛出来批量调整。</li>
+  </ol>
+
+  <div class="box">
+    <div class="t">后补的时间成本</div>
+    <p>补科目：<b>0 成本</b>，纯主数据，历史流水不受影响。<br>
+    补账户：<b>新流水 0 成本</b>；已挂在临时账户上的历史流水需要按摘要筛出来逐笔或批量改账户，改完触发余额重算。按每月退费笔数估算，若一天 2~3 笔，一个月后补也就几十笔，一次批量调整可完成；拖到半年则需逐笔核对。</p>
+  </div>
+
+  <div class="box decision">
+    <div class="t">结论：可以后补，开发不必等</div>
+    <p>第 1、2 项属主数据准备，<b>不改变表结构、不改变接口、不影响 P0 开工</b>。建议节奏：现在开始 P0（约 2 人日），第 1 项顺手在「备注选项」里补上；第 2 项等现金/支付宝实际发生退费前再建。唯一的硬要求是 10.3 的三条实现细节不能省，否则后补就要发版。第 3、4 项仍需现在给个口径，按建议默认执行即可。</p>
+  </div>
+
+  <div class="foot">
+    <span>LEXUE 财务管理系统 · 退费模块集成方案 v1.2</span>
+    <span>2026-12-03</span>
+  </div>
+
+</div>
+</body>
+</html>
