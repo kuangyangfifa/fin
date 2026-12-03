@@ -11,6 +11,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const { URL } = require('url');
+const { TextDecoder } = require('util');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -259,11 +260,20 @@ function userView(u) {
 
 // ---------- 表单（主表 + 退费明细） ----------
 const ITEM_FIELDS = ['studentName', 'className', 'enrollDate', 'courseName',
-  'tuitionFee', 'mealFee', 'refundTotal', 'payeeName', 'refundReason'];
+  'tuitionFee', 'mealFee', 'otherFee', 'refundTotal', 'payeeName', 'refundReason'];
 const ITEM_LABEL = {
   studentName: '学生姓名', className: '所在班级', enrollDate: '入校就读时间', courseName: '课程名称',
-  tuitionFee: '学费', mealFee: '餐费', refundTotal: '退费总金额', payeeName: '收款户名', refundReason: '退费原因',
+  tuitionFee: '学费', mealFee: '餐费', otherFee: '其他费用',
+  refundTotal: '退费总金额', payeeName: '收款户名', refundReason: '退费原因',
 };
+// 选填：入校就读时间、收款户名、退费原因；费用三项也允许留空（按 0 计）。
+// 退费总金额不参与必填校验，由服务端按三项费用强制重算。
+const OPTIONAL_ITEM_FIELDS = ['enrollDate', 'payeeName', 'refundReason',
+  'tuitionFee', 'mealFee', 'otherFee'];
+const FEE_FIELDS = ['tuitionFee', 'mealFee', 'otherFee'];
+function computeRefundTotal(it) {
+  return round2(FEE_FIELDS.reduce((s, k) => s + (Number(it && it[k]) || 0), 0));
+}
 
 function sumItems(items) {
   return (items || []).reduce((s, it) => s + (Number(it.refundTotal) || 0), 0);
@@ -281,7 +291,8 @@ function normalizeForm(f) {
     f.items = [cleanItem({
       studentName: f.studentName, className: f.className, enrollDate: f.enrollDate,
       courseName: f.courseName, tuitionFee: f.tuitionFee, mealFee: f.mealFee,
-      refundTotal: f.refundTotal, payeeName: f.payeeName, refundReason: f.refundReason,
+      otherFee: f.otherFee, refundTotal: f.refundTotal,
+      payeeName: f.payeeName, refundReason: f.refundReason,
     }, 0)];
   } else {
     f.items = f.items.map(cleanItem);
@@ -344,13 +355,17 @@ function validateItems(body) {
   if (!items.length) return ['请至少填写一条退费明细'];
   if (items.length > MAX_ITEMS) return ['退费明细最多 ' + MAX_ITEMS + ' 条'];
   items.forEach((it, i) => {
-    const miss = ITEM_FIELDS.filter((k) => String((it && it[k]) === undefined ? '' : it[k]).trim() === '')
+    const miss = ITEM_FIELDS
+      .filter((k) => k !== 'refundTotal' && !OPTIONAL_ITEM_FIELDS.includes(k))
+      .filter((k) => String((it && it[k]) !== undefined ? it[k] : '').trim() === '')
       .map((k) => ITEM_LABEL[k]);
-    if (miss.length) errors.push('第 ' + (i + 1) + ' 行：' + miss.join('、'));
-    if (String(it && it.refundTotal !== undefined ? it.refundTotal : '').trim() !== ''
-      && isNaN(Number(it.refundTotal))) errors.push('第 ' + (i + 1) + ' 行：退费总金额需为数字');
+    if (miss.length) errors.push('第 ' + (i + 1) + ' 行：' + miss.join('、') + '未填写');
+    FEE_FIELDS.forEach((k) => {
+      const v = String((it && it[k]) !== undefined ? it[k] : '').trim();
+      if (v !== '' && isNaN(Number(v))) errors.push('第 ' + (i + 1) + ' 行：' + ITEM_LABEL[k] + '需为数字');
+    });
   });
-  if (!String(body.submitterName || '').trim()) errors.push('填报人');
+  if (!String(body.submitterName || '').trim()) errors.push('填报人未填写');
   return errors;
 }
 
@@ -404,6 +419,7 @@ const IMPORT_HEADERS = [
   ['courseName', '课程名称'],
   ['tuitionFee', '学费'],
   ['mealFee', '餐费'],
+  ['otherFee', '其他费用'],
   ['refundTotal', '退费总金额'],
   ['payeeName', '收款户名'],
   ['refundReason', '退费原因'],
@@ -412,6 +428,22 @@ function csvUnquote(s) {
   let t = String(s || '').trim();
   if (t.length > 1 && t[0] === '"' && t[t.length - 1] === '"') t = t.slice(1, -1).replace(/""/g, '"');
   return t;
+}
+// Excel 中文版「另存为 CSV」默认 ANSI(GBK)，而系统下载的模板是 UTF-8 BOM。
+// 严格按 UTF-8 解码，失败则回退 GB18030（覆盖 GBK / GB2312），避免表头乱码
+// 导致「未识别到表头」。仅用 Node 内置 TextDecoder，不引入第三方依赖。
+function decodeCsvBuffer(buf) {
+  const hasBom = buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF;
+  const body = hasBom ? buf.slice(3) : buf;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(body);
+  } catch (_) {
+    try {
+      return new TextDecoder('gb18030').decode(body);
+    } catch (_) {
+      throw new Error('文件编码无法识别，请在 Excel 中另存为「CSV UTF-8（逗号分隔）」或 .xlsx 后重试');
+    }
+  }
 }
 function parseCsv(text) {
   const s = String(text || '').replace(/^\uFEFF/, '');
@@ -532,9 +564,11 @@ function rowsToItems(rows) {
     for (const [key, label] of IMPORT_HEADERS) {
       if (headerKeys[key]) continue;
       if (name === label || name === label + '（元）' || name.indexOf(label) === 0
+        || (key === 'studentName' && name === '姓名')
         || (key === 'className' && name === '班级')
         || (key === 'courseName' && name === '课程')
         || (key === 'enrollDate' && (name === '入校就读' || name === '入学时间'))
+        || (key === 'otherFee' && (name === '其他' || name === '杂费'))
         || (key === 'refundTotal' && (name === '退费金额' || name === '金额'))
         || (key === 'payeeName' && (name === '收款人' || name === '户名'))
         || (key === 'refundReason' && name === '原因')) {
@@ -543,17 +577,26 @@ function rowsToItems(rows) {
     }
   });
   const items = [];
+  let converted = 0;
   for (let r = headerIdx + 1; r < rows.length; r++) {
     const row = rows[r] || [];
     const get = (k) => (headerKeys[k] === undefined ? '' : String(row[headerKeys[k]] === undefined ? '' : row[headerKeys[k]]).trim());
     const it = {};
     for (const [key] of IMPORT_HEADERS) it[key] = get(key);
-    if (!it.studentName && !it.refundTotal && !it.className) continue;      // 空行
+    const rawTotal = it.refundTotal;
+    if (!it.studentName && !rawTotal && !it.className) continue;            // 空行
     if (/示例|请删除/.test(it.studentName)) continue;                        // 模板示例行
-    if (!it.refundTotal) it.refundTotal = round2((Number(it.tuitionFee) || 0) + (Number(it.mealFee) || 0)) || '';
+    // 旧模板兼容：费用三项全空、仅「退费总金额」有值时，把该值转入「其他费用」，
+    // 使总额在新口径下保持不变；负数扣减同样保留。
+    if (computeRefundTotal(it) === 0 && String(rawTotal).trim() !== ''
+      && !isNaN(Number(rawTotal))) {
+      it.otherFee = String(round2(Number(rawTotal)));
+      converted++;
+    }
+    it.refundTotal = String(computeRefundTotal(it));                         // 一律按三项费用重算
     items.push(it);
   }
-  return { items, headerKeys };
+  return { items, headerKeys, converted };
 }
 
 // ---------- API 路由 ----------
@@ -739,7 +782,11 @@ async function handleApi(req, res, urlObj) {
     const id = genId();
     const now = Date.now();
     const attachments = saveAttachments(id, b.attachments);
-    const items = (b.items || []).slice(0, MAX_ITEMS).map(cleanItem);
+    // 退费总金额一律由服务端按「学费 + 餐费 + 其他费用」重算，不采信前端传值。
+    const items = (b.items || []).slice(0, MAX_ITEMS).map(cleanItem).map((it) => {
+      it.refundTotal = String(computeRefundTotal(it));
+      return it;
+    });
     const form = {
       id,
       ownerId: u.id,
@@ -771,7 +818,7 @@ async function handleApi(req, res, urlObj) {
   // ---- 老师：下载明细导入模板（CSV，Excel 可直接打开）----
   if (seg[0] === 'import' && seg[1] === 'template' && method === 'GET') {
     const header = IMPORT_HEADERS.map((x) => x[1]);
-    const sample = ['示例：张三（请删除本行）', '小班', '2025年9月', '保教费', '2000', '500', '2500', '张三父亲', '转园'];
+    const sample = ['示例：张三（请删除本行）', '小班', '2025年9月', '保教费', '2000', '500', '0', '2500', '张三父亲', '转园'];
     const csv = [header, sample].map((r) => r.map(csvCell).join(',')).join('\r\n');
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',
@@ -795,14 +842,19 @@ async function handleApi(req, res, urlObj) {
     try {
       if (/\.xlsx$/.test(name)) rows = xlsxToRows(buf);
       else if (/\.xls$/.test(name)) return sendJSON(res, 400, { error: '不支持旧版 .xls，请在 Excel 中另存为 .xlsx 或 CSV 后重试' });
-      else rows = parseCsv(buf.toString('utf8'));
+      else rows = parseCsv(decodeCsvBuffer(buf));
     } catch (e) {
       return sendJSON(res, 400, { error: e.message || '文件解析失败' });
     }
-    let items;
-    try { items = rowsToItems(rows).items; } catch (e) { return sendJSON(res, 400, { error: e.message }); }
-    if (!items.length) return sendJSON(res, 400, { error: '文件中没有可导入的明细，请检查是否按模板填写' });
-    return sendJSON(res, 200, { items: items.slice(0, MAX_ITEMS), total: items.length, truncated: items.length > MAX_ITEMS });
+    let parsed;
+    try { parsed = rowsToItems(rows); } catch (e) { return sendJSON(res, 400, { error: e.message }); }
+    if (!parsed.items.length) return sendJSON(res, 400, { error: '文件中没有可导入的明细，请检查是否按模板填写' });
+    return sendJSON(res, 200, {
+      items: parsed.items.slice(0, MAX_ITEMS),
+      total: parsed.items.length,
+      truncated: parsed.items.length > MAX_ITEMS,
+      converted: parsed.converted,
+    });
   }
 
   // ---- 老师：撤销（审批完成前均可撤销：待主管签字 / 待校方签字）----
@@ -1039,7 +1091,7 @@ async function handleApi(req, res, urlObj) {
       .filter(Boolean)
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     if (status) list = list.filter((f) => f.status === status);
-    const header = ['单号', '明细序号', '学生姓名', '所在班级', '入校就读时间', '课程名称', '学费', '餐费', '退费总金额',
+    const header = ['单号', '明细序号', '学生姓名', '所在班级', '入校就读时间', '课程名称', '学费', '餐费', '其他费用', '退费总金额',
       '收款户名', '退费原因', '本单合计', '明细条数', '填报人', '填报时间', '附件数', '状态',
       '退费方式', '退款日期', '财务填写时间', '财务备注',
       '主管签字人', '主管签字时间', '校方签字人', '校方签字时间', '退回人', '退回原因'];
@@ -1047,7 +1099,8 @@ async function handleApi(req, res, urlObj) {
     list.forEach((f) => {
       (f.items || []).forEach((it, i) => {
         rows.push([
-          f.id, i + 1, it.studentName, it.className, it.enrollDate, it.courseName, it.tuitionFee, it.mealFee, it.refundTotal,
+          f.id, i + 1, it.studentName, it.className, it.enrollDate, it.courseName,
+          it.tuitionFee, it.mealFee, it.otherFee, it.refundTotal,
           it.payeeName, it.refundReason,
           i === 0 ? f.totalAmount : '', i === 0 ? (f.items || []).length : '',
           i === 0 ? (f.submitterName || f.ownerName) : '', i === 0 ? fmtTime(f.createdAt) : '',
@@ -1193,8 +1246,16 @@ function publicSummary(f) {
   };
 }
 function adminSummary(f) {
-  // 财务后台可见：含退费明细与签字人信息
+  // 财务后台可见：含退费明细与签字人信息。
+  // 详情弹窗直接拿列表项渲染收据，故这里必须给完整明细，
+  // 不能用 publicSummary 里只有姓名/班级/金额的精简 items。
   return Object.assign(publicSummary(f), {
+    items: (f.items || []).map((it) => ({
+      studentName: it.studentName, className: it.className, enrollDate: it.enrollDate,
+      courseName: it.courseName, tuitionFee: it.tuitionFee, mealFee: it.mealFee,
+      otherFee: it.otherFee, refundTotal: it.refundTotal,
+      payeeName: it.payeeName, refundReason: it.refundReason,
+    })),
     submitterName: f.submitterName || f.ownerName || '',
     refundFilledAt: f.refundFilledAt || 0, refundNote: f.refundNote || '',
     attachments: attSummary(f),
@@ -1211,7 +1272,8 @@ function publicForm(f) {
     items: (f.items || []).map((it) => ({
       studentName: it.studentName, className: it.className, enrollDate: it.enrollDate,
       courseName: it.courseName, tuitionFee: it.tuitionFee, mealFee: it.mealFee,
-      refundTotal: it.refundTotal, payeeName: it.payeeName, refundReason: it.refundReason,
+      otherFee: it.otherFee, refundTotal: it.refundTotal,
+      payeeName: it.payeeName, refundReason: it.refundReason,
     })),
     totalAmount: f.totalAmount,
     refundMethod: f.refundMethod, refundDate: f.refundDate,
@@ -1250,29 +1312,40 @@ function serveStatic(req, res, urlObj) {
 }
 
 // ---------- 启动 ----------
-ensureDirs();
-getConfig();
-const server = http.createServer(async (req, res) => {
-  try {
-    let urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-    // Nginx 把 /refund/ 反向代理到本服务时，先剥掉前缀再进入原有路由分发。
-    if (BASE_PATH && (urlObj.pathname === BASE_PATH || urlObj.pathname.startsWith(BASE_PATH + '/'))) {
-      req.url = req.url.slice(BASE_PATH.length) || '/';
-      urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+// 用 require.main 包住启动逻辑，便于回归测试直接 require 本文件调用纯函数，
+// 而不会额外监听端口或创建数据目录；systemd 仍以 `node server.js` 直接启动。
+if (require.main === module) {
+  ensureDirs();
+  getConfig();
+  const server = http.createServer(async (req, res) => {
+    try {
+      let urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      // Nginx 把 /refund/ 反向代理到本服务时，先剥掉前缀再进入原有路由分发。
+      if (BASE_PATH && (urlObj.pathname === BASE_PATH || urlObj.pathname.startsWith(BASE_PATH + '/'))) {
+        req.url = req.url.slice(BASE_PATH.length) || '/';
+        urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      }
+      if (urlObj.pathname.startsWith('/api/')) {
+        await handleApi(req, res, urlObj);
+      } else {
+        serveStatic(req, res, urlObj);
+      }
+    } catch (e) {
+      sendJSON(res, 500, { error: '服务器内部错误', detail: String(e && e.message || e) });
     }
-    if (urlObj.pathname.startsWith('/api/')) {
-      await handleApi(req, res, urlObj);
-    } else {
-      serveStatic(req, res, urlObj);
-    }
-  } catch (e) {
-    sendJSON(res, 500, { error: '服务器内部错误', detail: String(e && e.message || e) });
-  }
-});
-// 生产默认只监听回环地址，由同机 Nginx 反代对外提供服务，不直接暴露 3000 端口。
-// 容器或跨机部署时再显式设置 REFUND_HOST=0.0.0.0。
-const HOST = process.env.REFUND_HOST || '127.0.0.1';
-server.listen(PORT, HOST, () => {
-  console.log(`学校退费收款单 已启动： http://${HOST}:${PORT}`);
-  console.log(`对外入口由 Nginx 反代提供；数据目录：${DATA_DIR}`);
-});
+  });
+  // 生产默认只监听回环地址，由同机 Nginx 反代对外提供服务，不直接暴露 3000 端口。
+  // 容器或跨机部署时再显式设置 REFUND_HOST=0.0.0.0。
+  const HOST = process.env.REFUND_HOST || '127.0.0.1';
+  server.listen(PORT, HOST, () => {
+    console.log(`学校退费收款单 已启动： http://${HOST}:${PORT}`);
+    console.log(`对外入口由 Nginx 反代提供；数据目录：${DATA_DIR}`);
+  });
+}
+
+// 供 tests/import.test.js 等回归测试直接调用，不启动 HTTP 服务。
+module.exports = {
+  ITEM_FIELDS, ITEM_LABEL, OPTIONAL_ITEM_FIELDS, FEE_FIELDS,
+  computeRefundTotal, validateItems, cleanItem,
+  IMPORT_HEADERS, decodeCsvBuffer, parseCsv, rowsToItems, xlsxToRows,
+};

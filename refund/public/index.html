@@ -389,7 +389,12 @@
     font-size:13px;color:#a8322f;margin:2px 0 14px;}
   .sum-bar b{font-size:18px;font-weight:800;color:var(--danger);}
   .field-i input[readonly]{color:#8a94a6;cursor:default;}
+  .field .opt{color:var(--muted);margin-left:4px;font-size:11px;font-weight:600;}
+  .field .auto{color:var(--brand);margin-left:4px;font-size:11px;font-weight:700;}
+  .rg-item .field-i input.ro{background:#f5f8ff;border-radius:8px;padding-left:8px;padding-right:8px;
+    color:var(--danger);font-weight:800;cursor:default;}
   .import-tip{font-size:12px;color:var(--muted);line-height:1.65;margin:-2px 0 12px;}
+  .import-tip b{color:var(--brand-d);}
 
   /* 收据里的明细表 */
   .receipt .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
@@ -400,7 +405,7 @@
     .receipt .rtip b{font-size:14px;font-weight:800;}
     .receipt .rtip .hint{color:#98a1b0;font-size:11px;}
   }
-  .receipt table.detail{min-width:620px;}
+  .receipt table.detail{min-width:700px;}
   .receipt table.detail th{background:#f5f8ff;font-weight:700;color:#46566f;font-size:11.5px;
     border:1px solid var(--line);padding:6px 5px;white-space:nowrap;text-align:center;}
   .receipt table.detail td{font-size:11.5px;padding:6px 5px;white-space:nowrap;}
@@ -809,15 +814,17 @@
   }
 
   // ---------- 新建表单弹窗（主表 + 退费明细） ----------
+  // flag: 1=选填，2=自动计算（只读）；其余为必填
   const ITEM_FIELDS=[
     ['studentName','学生姓名','text'],
     ['className','所在班级','text'],
-    ['enrollDate','入校就读时间','text'],
+    ['enrollDate','入校就读时间','text',1],
     ['courseName','课程名称','text'],
-    ['tuitionFee','学费（元）','decimal'],
-    ['mealFee','餐费（元）','decimal'],
-    ['refundTotal','退费总金额（元）','decimal'],
-    ['payeeName','收款户名','text'],
+    ['tuitionFee','学费（元）','decimal',1],
+    ['mealFee','餐费（元）','decimal',1],
+    ['otherFee','其他费用（元）','decimal',1],
+    ['refundTotal','退费总金额（元）','decimal',2],
+    ['payeeName','收款户名','text',1],
   ];
   function blankItem(){ const o={}; ITEM_FIELDS.forEach(([k])=>{o[k]='';}); o.refundReason=''; return o; }
 
@@ -843,7 +850,7 @@
           <input type="file" id="impFile" accept=".csv,.xlsx,text/csv" hidden>
         </label>
       </div>
-      <div class="import-tip">可一次录入多名学生：下载模板按列填写后导入（支持 .csv 与 .xlsx），也可直接在下表逐行添加。模板首行为示例，导入时自动忽略。</div>
+      <div class="import-tip">可一次录入多名学生：下载模板按列填写后导入（支持 .csv 与 .xlsx，Excel 另存的 GBK 编码 CSV 也可识别），也可直接在下表逐行添加。<b>退费总金额 = 学费 + 餐费 + 其他费用</b>，自动计算、不可手填；入校就读时间、收款户名、退费原因及三项费用均可留空。旧模板只填「退费总金额」时，金额会自动转入「其他费用」。模板首行为示例，导入时自动忽略。</div>
       <div id="items"></div>
       <button class="btn ghost block" id="addItem" style="margin-bottom:12px">${ICON.plus} 添加一行明细</button>
       <div class="sum-bar"><span>合计（<span id="sumN">1</span> 条明细）</span><b id="sumAmt">¥0</b></div>
@@ -871,11 +878,18 @@
     let pendingAtts=[];
     const box=$('#items',modal);
 
+    // 退费总金额 = 学费 + 餐费 + 其他费用，前端实时重算且只读；服务端提交时再强制重算一次。
+    const FEE_KEYS=['tuitionFee','mealFee','otherFee'];
+    function rowTotal(r){
+      const n=k=>Number(String(r[k]||'').replace(/[^\d.-]/g,''))||0;
+      return Math.round(FEE_KEYS.reduce((s,k)=>s+n(k),0)*100)/100;
+    }
     function collect(){
       box.querySelectorAll('.rg-item').forEach(card=>{
         const i=Number(card.dataset.i);
         if(!rows[i]) return;
         card.querySelectorAll('[data-k]').forEach(inp=>{ rows[i][inp.dataset.k]=inp.value; });
+        rows[i].refundTotal=String(rowTotal(rows[i]));
       });
     }
     function updateSum(){
@@ -885,15 +899,16 @@
       $('#sumAmt',modal).textContent='¥'+(Math.round(total*100)/100);
     }
     function renderItems(){
+      rows.forEach(r=>{ r.refundTotal=String(rowTotal(r)); });
       box.innerHTML=rows.map((r,i)=>{
-        const fields=ITEM_FIELDS.map(([k,label,mode])=>`
-          <div class="field"><label>${label}<span class="req">*</span></label>
-            <div class="field-i"><input data-k="${k}" data-i="${i}" ${mode==='decimal'?'inputmode="decimal"':''} value="${esc(r[k])}" placeholder="${mode==='decimal'?'0.00':'请输入'}"></div></div>`).join('');
+        const fields=ITEM_FIELDS.map(([k,label,mode,flag])=>`
+          <div class="field"><label>${label}${flag===1?'<span class="opt">选填</span>':flag===2?'<span class="auto">自动计算</span>':'<span class="req">*</span>'}</label>
+            <div class="field-i"><input data-k="${k}" data-i="${i}" ${mode==='decimal'?'inputmode="decimal"':''} ${flag===2?'readonly tabindex="-1" class="ro"':''} value="${esc(r[k])}" placeholder="${mode==='decimal'?'0.00':'请输入'}"></div></div>`).join('');
         return `<div class="rg-item" data-i="${i}">
           <div class="rg-head"><span class="rg-no">明细 ${i+1}</span>${rows.length>1?`<button class="rg-del" data-del="${i}">删除本行</button>`:''}</div>
           <div class="grid2">${fields}
-            <div class="field col2"><label>退费原因<span class="req">*</span></label>
-              <textarea data-k="refundReason" data-i="${i}" placeholder="请说明退费原因">${esc(r.refundReason)}</textarea></div>
+            <div class="field col2"><label>退费原因<span class="opt">选填</span></label>
+              <textarea data-k="refundReason" data-i="${i}" placeholder="选填，请说明退费原因">${esc(r.refundReason)}</textarea></div>
           </div>
         </div>`;
       }).join('');
@@ -915,12 +930,10 @@
       const i=Number(t.dataset.i), k=t.dataset.k;
       if(!rows[i]) return;
       rows[i][k]=t.value;
-      if(k==='tuitionFee'||k==='mealFee'){
-        const r=rows[i];
-        if(r && !String(r.refundTotal).trim()){
-          const s=(Number(r.tuitionFee)||0)+(Number(r.mealFee)||0);
-          if(s){ r.refundTotal=String(s); const inp=box.querySelector('[data-k="refundTotal"][data-i="'+i+'"]'); if(inp) inp.value=r.refundTotal; }
-        }
+      if(FEE_KEYS.includes(k)){
+        rows[i].refundTotal=String(rowTotal(rows[i]));
+        const inp=box.querySelector('[data-k="refundTotal"][data-i="'+i+'"]');
+        if(inp) inp.value=rows[i].refundTotal;
       }
       updateSum();
     });
@@ -952,7 +965,10 @@
         }));
         if(!rows.length) rows.push(blankItem());
         renderItems();
-        toast('已导入 '+(r.items||[]).length+' 条明细'+(r.truncated?'（超出上限部分已截断）':''),'ok');
+        const cv=Number(r.converted||0);
+        toast('已导入 '+(r.items||[]).length+' 条明细'
+          +(cv?'（'+cv+' 条旧模板金额已转入「其他费用」）':'')
+          +(r.truncated?'（超出上限部分已截断）':''),'ok');
       }catch(err){ toast(err.message,'err'); }
     };
 
@@ -962,9 +978,13 @@
       if(!submitterName){ toast('请填写填报人','err'); return; }
       if(!rows.length){ toast('请至少填写一条退费明细','err'); return; }
       for(let i=0;i<rows.length;i++){
-        const miss=ITEM_FIELDS.filter(([k])=>!String(rows[i][k]).trim()).map(([,label])=>label.replace('（元）',''));
-        if(!String(rows[i].refundReason).trim()) miss.push('退费原因');
+        const miss=ITEM_FIELDS.filter(([k,, ,flag])=>flag!==1&&flag!==2&&!String(rows[i][k]).trim())
+          .map(([,label])=>label.replace('（元）',''));
         if(miss.length){ toast('第 '+(i+1)+' 行请填写：'+miss.join('、'),'err'); return; }
+        const bad=ITEM_FIELDS.filter(([k,,mode,flag])=>mode==='decimal'&&flag!==2
+          &&String(rows[i][k]).trim()&&isNaN(Number(rows[i][k])))
+          .map(([,label])=>label.replace('（元）',''));
+        if(bad.length){ toast('第 '+(i+1)+' 行金额需为数字：'+bad.join('、'),'err'); return; }
       }
       const btn=$('#submit',modal); btn.disabled=true;
       const old=btn.innerHTML; btn.innerHTML='正在提交…';
@@ -1153,6 +1173,7 @@
       <td>${esc(it.courseName)}</td>
       <td class="num">${esc(it.tuitionFee)}</td>
       <td class="num">${esc(it.mealFee)}</td>
+      <td class="num">${esc(it.otherFee)}</td>
       <td class="num amt">${esc(it.refundTotal)}</td>
       <td>${esc(it.payeeName)}</td>
       <td class="rs">${esc(it.refundReason)}</td>
@@ -1167,9 +1188,9 @@
       </table>
       <div class="tbl-wrap">
         <table class="detail">
-          <thead><tr><th>序号</th><th>学生姓名</th><th>所在班级</th><th>入校就读</th><th>课程名称</th><th>学费</th><th>餐费</th><th>退费金额</th><th>收款户名</th><th>退费原因</th></tr></thead>
-          <tbody>${rows||'<tr><td colspan="10" class="c">无明细</td></tr>'}</tbody>
-          <tfoot><tr><td colspan="7" class="tr">合计（${items.length} 人）</td><td class="num amt">¥${esc(total)}</td><td colspan="2"></td></tr></tfoot>
+          <thead><tr><th>序号</th><th>学生姓名</th><th>所在班级</th><th>入校就读</th><th>课程名称</th><th>学费</th><th>餐费</th><th>其他费用</th><th>退费金额</th><th>收款户名</th><th>退费原因</th></tr></thead>
+          <tbody>${rows||'<tr><td colspan="11" class="c">无明细</td></tr>'}</tbody>
+          <tfoot><tr><td colspan="8" class="tr">合计（${items.length} 人）</td><td class="num amt">¥${esc(total)}</td><td colspan="2"></td></tr></tfoot>
         </table>
       </div>
       <div class="rtip"><span>共 ${items.length} 人 · 合计 <b>¥${esc(total)}</b></span><span class="hint">表格可左右滑动查看全部字段</span></div>

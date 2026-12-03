@@ -4,3 +4,5 @@
 *.example text eol=lf
 *.service text eol=lf
 *.conf.example text eol=lf
+# GBK 编码的导入回归样本，按原始字节保存，禁止换行/编码转换
+refund/tests/fixtures/*.csv -text

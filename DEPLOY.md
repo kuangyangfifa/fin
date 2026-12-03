@@ -20,7 +20,7 @@
 | 静态资源缓存 | 模板所有静态 URL 带 `?v={{ STATIC_VERSION }}`（`custom.css` 内容 MD5 短指纹，见 `app.py`）；Nginx 对 `/static/**.css/js` 为 `expires 1h`，图片字体为 7d。改样式后无需用户手动强刷 |
 | AI 月报缓存 | `/home/fin/fin/instance/ai_reports/YYYY-MM.json`（不入库，可随时删除后重新生成） |
 | Nginx 超时 | 主模块 `/` 的 `proxy_send_timeout` / `proxy_read_timeout` 为 **180s**，与 AI 月报 `AI_REPORT_TIMEOUT=150` 配套；退费模块保持 60s |
-| 测试 | `/root/miniconda3/bin/python -m pytest tests/ -q`（pytest 8.3.2，测试环境强制禁用真实模型调用） |
+| 测试 | Flask：`/root/miniconda3/bin/python -m pytest tests/ -q`（43 项，测试环境强制禁用真实模型调用）；退费模块：`node --test refund/tests/import.test.js`（9 项） |
 | 备份 | `/home/fin/backups/`（初始备份 `initial-20261105/`；每日 `daily/fin-backup-*.tar.gz`；升级前快照 `pre-deploy-*`；手工备份 `manual/`） |
 
 **常用命令**
@@ -120,6 +120,25 @@ cd /home/fin/fin
 - `tests/test_ai.py`：会话/消息/图表主流程、日期解析（非补零、中文单日与区间、非法日期）、权限隔离、空库提示、默认按最近有数据月份、历史消息去重。
 - `tests/test_ai_monthly.py`：月份默认值、非法月份 400、空月份短路、生成与缓存落盘、缓存命中跳过模型、强制重生成、未配置驱动 503、异常信息脱敏、Prompt 章节编号连续。
 - `pytest==8.3.2` 已在 `requirements.txt`；服务器用 `/root/miniconda3/bin/pip install pytest==8.3.2` 单独安装，避免整份 requirements 重装影响已上线依赖。
+
+### 退费模块：明细字段与批量导入（2026-12-03 改造）
+
+| 字段 | 规则 |
+|---|---|
+| 学生姓名、所在班级、课程名称 | 必填 |
+| 入校就读时间、收款户名、退费原因 | **选填**，单据上留白 |
+| 学费（元）、餐费（元）、其他费用（元） | 选填，留空按 0 计；允许负数表示扣减 |
+| 退费总金额（元） | **自动计算** = `学费 + 餐费 + 其他费用`。前端只读并实时重算；服务端 `POST /api/forms` 再强制重算一次，不采信前端传值 |
+
+- **导入编码**：Excel 中文版「另存为 CSV」默认 ANSI(GBK)，早期服务端固定按 UTF-8 解码会造成表头乱码，报「未识别到表头，请使用下载的模板」。现用 Node 内置 `TextDecoder` 严格试解 UTF-8，失败回退 `gb18030`（兼容 GBK / GB2312）；UTF-8 BOM 与 `.xlsx` 同样支持，无新增依赖。
+- **旧模板兼容**：早期模板 9 列（学费、餐费全空，仅「退费总金额」有值）。导入时若三项费用全空而总额有值，自动把该值转入「其他费用」，总额在新口径下不变，接口返回 `converted` 计数并在页面提示；负数扣减保留。
+- **历史单据**：`normalizeForm()` / `cleanItem()` 只补 `otherFee` 空字段，不重算既有 `refundTotal`，历史金额不受口径变更影响。财务后台 `adminSummary` 现返回完整明细（原为精简 items，会导致收据空白）。
+- `/refund/api/import/template` 输出 10 列模板；财务后台导出 CSV 增加「其他费用」列；收据明细表由 10 列扩为 11 列。
+
+```bash
+cd /home/fin/fin
+node --test refund/tests/import.test.js    # 9 项：编码、表头映射、总额重算、旧模板兼容、选填校验
+```
 
 ### 微信内登录（当前正式方案，2026-11-10 确认长期使用）
 
