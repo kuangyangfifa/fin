@@ -956,7 +956,10 @@
         const data=await readDataUrl(file);
         const r=await API('/import/parse',{method:'POST',headers:{'x-auth-token':state.token},body:JSON.stringify({name:file.name,data})});
         collect();
-        if(rows.length===1 && ITEM_FIELDS.every(([k])=>!String(rows[0][k]).trim()) && !String(rows[0].refundReason).trim()) rows=[];
+        // 剔除全空行。自动计算的总额会被 collect() 重算成 "0"（非空），
+        // 因此判断时必须排除，否则空白行会残留并在提交时被必填校验拦下。
+        const userKeys=ITEM_FIELDS.filter(([k,, ,flag])=>flag!==2).map(([k])=>k);
+        rows=rows.filter(r=>userKeys.some(k=>String(r[k]||'').trim())||String(r.refundReason||'').trim());
         rows=rows.concat((r.items||[]).map(it=>{
           const o=blankItem();
           ITEM_FIELDS.forEach(([k])=>{ o[k]=String(it[k]===undefined||it[k]===null?'':it[k]); });
