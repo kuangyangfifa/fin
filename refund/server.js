@@ -271,6 +271,9 @@ const ITEM_LABEL = {
 const OPTIONAL_ITEM_FIELDS = ['enrollDate', 'payeeName', 'refundReason',
   'tuitionFee', 'mealFee', 'otherFee'];
 const FEE_FIELDS = ['tuitionFee', 'mealFee', 'otherFee'];
+// 财务登记阶段按明细写入的实际退费信息。老师填报/导入时不出现，
+// 但 cleanItem 必须保留，否则每次读取都会被白名单清空。
+const REFUND_ITEM_FIELDS = ['refundMethod', 'refundDate', 'refundNote'];
 function computeRefundTotal(it) {
   return round2(FEE_FIELDS.reduce((s, k) => s + (Number(it && it[k]) || 0), 0));
 }
@@ -282,7 +285,83 @@ function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 function cleanItem(it, i) {
   const o = { id: 'i' + (i + 1) };
   for (const k of ITEM_FIELDS) o[k] = String(it && it[k] !== undefined ? it[k] : '').trim();
+  for (const k of REFUND_ITEM_FIELDS) {
+    o[k] = String(it && it[k] !== undefined && it[k] !== null ? it[k] : '').trim();
+  }
   return o;
+}
+// 日期统一成「2026年12月3日」，接受 2026-12-03 / 2026/12/3 / 2026.12.3 / 中文写法
+function normalizeCnDate(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{4})\s*[-/.年\s]\s*(\d{1,2})\s*[-/.月\s]\s*(\d{1,2})\s*日?$/);
+  if (!m) return '';
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+  return y + '年' + mo + '月' + d + '日';
+}
+function isItemRefundFilled(it) {
+  return !!(it && (it.refundMethod || it.refundDate || it.refundNote));
+}
+// 已登记条数 / 总条数 / 是否全部登记
+function refundStats(f) {
+  const items = (f && f.items) || [];
+  const done = items.filter(isItemRefundFilled).length;
+  return { total: items.length, done, all: items.length > 0 && done === items.length };
+}
+// 校验并规范化前端提交的按明细退费信息。
+// 允许整行留空（未退款），但方式与日期必须同时填写。
+function parseRefundPatch(f, patch) {
+  const errs = [];
+  const applied = [];
+  for (let i = 0; i < patch.length; i += 1) {
+    const row = patch[i] || {};
+    const idx = row.index !== undefined && row.index !== null && row.index !== ''
+      ? Number(row.index) : i;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= f.items.length) {
+      errs.push('第 ' + (i + 1) + ' 行明细序号无效');
+      continue;
+    }
+    const rawMethod = String(row.refundMethod || '').trim();
+    const rawDate = String(row.refundDate || '').trim();
+    const note = String(row.refundNote || '').trim().slice(0, 200);
+    if (!rawMethod && !rawDate && !note) {
+      applied.push({ idx, refundMethod: '', refundDate: '', refundNote: '' });
+      continue;
+    }
+    if (!rawMethod) { errs.push('第 ' + (idx + 1) + ' 条明细：请选择退费方式'); continue; }
+    if (!rawDate) { errs.push('第 ' + (idx + 1) + ' 条明细：请填写退款日期'); continue; }
+    if (rawMethod.length > 20) { errs.push('第 ' + (idx + 1) + ' 条明细：退费方式过长'); continue; }
+    const date = normalizeCnDate(rawDate);
+    if (!date) { errs.push('第 ' + (idx + 1) + ' 条明细：退款日期格式不正确'); continue; }
+    applied.push({ idx, refundMethod: rawMethod, refundDate: date, refundNote: note });
+  }
+  return { errs, applied };
+}
+// 把已校验的退费信息逐条写入明细，并同步单据级汇总字段。
+// 全部登记时单据级取首条（历史打印/搜索仍可用）；部分登记时清空，
+// 避免把「部分退款」误读成整单已退。
+function applyRefundPatch(f, applied) {
+  (applied || []).forEach((p) => {
+    const it = f.items[p.idx];
+    if (!it) return;
+    it.refundMethod = p.refundMethod;
+    it.refundDate = p.refundDate;
+    it.refundNote = p.refundNote;
+  });
+  const st = refundStats(f);
+  if (st.all && f.items.length) {
+    f.refundMethod = f.items[0].refundMethod || '';
+    f.refundDate = f.items[0].refundDate || '';
+    f.refundNote = f.items[0].refundNote || '';
+  } else {
+    f.refundMethod = '';
+    f.refundDate = '';
+    f.refundNote = '';
+  }
+  return st;
 }
 // 兼容历史单据（早期为单学生扁平结构），读取时统一成 items 结构
 function normalizeForm(f) {
@@ -296,6 +375,20 @@ function normalizeForm(f) {
     }, 0)];
   } else {
     f.items = f.items.map(cleanItem);
+  }
+  // 兼容：早期单据的退费信息只有单据级一个值（refundInfoMode 未标记 items）。
+  // 读取时按行回填到尚未登记的明细，避免老单据在新界面里显示成未登记。
+  // 一旦按明细保存过（refundInfoMode === 'items'），不再回填，清空也能生效。
+  if (f.refundInfoMode !== 'items') {
+    const lm = f.refundMethod || '', ld = f.refundDate || '', ln = f.refundNote || '';
+    if (lm || ld || ln) {
+      f.items.forEach((it) => {
+        if (isItemRefundFilled(it)) return;
+        it.refundMethod = lm;
+        it.refundDate = ld;
+        it.refundNote = ln;
+      });
+    }
   }
   if (!f.submitterName) f.submitterName = f.teacherName || f.ownerName || '';
   f.totalAmount = round2(sumItems(f.items));
@@ -905,7 +998,13 @@ async function handleApi(req, res, urlObj) {
     f.returnReason = ''; f.returnedBy = ''; f.returnedAt = 0;
     f.updatedAt = Date.now();
     saveForm(f);
-    return sendJSON(res, 200, { ok: true, status: f.status, statusText: STATUS_TEXT[f.status] });
+    // token 未变，旧链接仍有效；一并返回，前端可直接弹出复制入口，避免老师再回列表找
+    const base = getLinkBase(req, urlObj);
+    return sendJSON(res, 200, {
+      ok: true, status: f.status, statusText: STATUS_TEXT[f.status],
+      supervisorSignUrl: makeHashLink(base, `/sign?id=${f.id}&token=${f.supervisorToken}&role=supervisor`),
+      schoolSignUrl: makeHashLink(base, `/sign?id=${f.id}&token=${f.schoolToken}&role=school`),
+    });
   }
 
   // ---- 老师：查看自己的单条详情 ----
@@ -1026,7 +1125,7 @@ async function handleApi(req, res, urlObj) {
     return sendJSON(res, 200, { forms: list.map((f) => adminSummary(f)), statusText: STATUS_TEXT });
   }
 
-  // ---- 财务后台：补填退费方式 / 退款日期（双方签字完成后实际退款时填写）----
+  // ---- 财务后台：按明细登记退费方式 / 退款日期 / 备注（双方签字完成后实际退款时填写）----
   if (seg[0] === 'admin' && seg[1] === 'forms' && seg[3] === 'refund' && method === 'POST' && seg.length === 4) {
     const b = await readBody(req);
     const key = urlObj.searchParams.get('adminKey') || b.adminKey || '';
@@ -1034,17 +1133,31 @@ async function handleApi(req, res, urlObj) {
     const f = loadForm(seg[2]);
     if (!f) return sendJSON(res, 404, { error: '未找到该退费单' });
     if (f.status !== 'completed') return sendJSON(res, 409, { error: '需主管与校方双方签字完成后，才能登记退费信息' });
-    const method2 = String(b.refundMethod || '').trim();
-    const date2 = String(b.refundDate || '').trim();
-    if (!method2) return sendJSON(res, 400, { error: '请选择退费方式' });
-    if (!date2) return sendJSON(res, 400, { error: '请填写退款日期' });
-    f.refundMethod = method2;
-    f.refundDate = date2;
-    f.refundNote = String(b.refundNote || '').trim();
-    f.refundFilledAt = Date.now();
+
+    // 兼容两种提交：items 数组（按明细）或旧的单据级单值（应用到所有明细）
+    let patch;
+    if (Array.isArray(b.items)) {
+      patch = b.items;
+    } else {
+      patch = f.items.map(() => ({
+        refundMethod: b.refundMethod, refundDate: b.refundDate, refundNote: b.refundNote,
+      }));
+    }
+
+    const { errs, applied } = parseRefundPatch(f, patch);
+    if (errs.length) return sendJSON(res, 400, { error: errs.join('；') });
+
+    applyRefundPatch(f, applied);
+
+    const st = refundStats(f);
+    f.refundInfoMode = 'items';
+    f.refundFilledAt = st.done ? Date.now() : 0;
     f.updatedAt = Date.now();
     saveForm(f);
-    return sendJSON(res, 200, { ok: true, form: adminSummary(f) });
+    return sendJSON(res, 200, {
+      ok: true, form: adminSummary(f),
+      refundItemCount: st.total, refundRegisteredCount: st.done, refundAllDone: st.all,
+    });
   }
 
   // ---- 财务后台：全量备份（迁移用；含完整单据、账号哈希与附件，导出文件须妥善保管）----
@@ -1093,7 +1206,7 @@ async function handleApi(req, res, urlObj) {
     if (status) list = list.filter((f) => f.status === status);
     const header = ['单号', '明细序号', '学生姓名', '所在班级', '入校就读时间', '课程名称', '学费', '餐费', '其他费用', '退费总金额',
       '收款户名', '退费原因', '本单合计', '明细条数', '填报人', '填报时间', '附件数', '状态',
-      '退费方式', '退款日期', '财务填写时间', '财务备注',
+      '退费方式', '退款日期', '财务备注', '财务填写时间',
       '主管签字人', '主管签字时间', '校方签字人', '校方签字时间', '退回人', '退回原因'];
     const rows = [];
     list.forEach((f) => {
@@ -1105,8 +1218,8 @@ async function handleApi(req, res, urlObj) {
           i === 0 ? f.totalAmount : '', i === 0 ? (f.items || []).length : '',
           i === 0 ? (f.submitterName || f.ownerName) : '', i === 0 ? fmtTime(f.createdAt) : '',
           i === 0 ? (f.attachments || []).length : '', i === 0 ? (STATUS_TEXT[f.status] || f.status) : '',
-          i === 0 ? f.refundMethod : '', i === 0 ? f.refundDate : '', i === 0 ? fmtTime(f.refundFilledAt) : '',
-          i === 0 ? f.refundNote : '',
+          // 退费信息按明细逐行导出（历史单据已由 normalizeForm 回填到明细）
+          it.refundMethod, it.refundDate, it.refundNote, i === 0 ? fmtTime(f.refundFilledAt) : '',
           i === 0 ? f.supervisorSigner : '', i === 0 ? fmtTime(f.supervisorSignedAt) : '',
           i === 0 ? f.schoolSigner : '', i === 0 ? fmtTime(f.schoolSignedAt) : '',
           i === 0 ? f.returnedBy : '', i === 0 ? f.returnReason : '',
@@ -1213,7 +1326,8 @@ function csvCell(v) {
 function formSearchText(f) {
   const parts = [f.id, f.submitterName, f.ownerName, f.refundMethod, f.refundDate];
   (f.items || []).forEach((it) => {
-    parts.push(it.studentName, it.className, it.courseName, it.payeeName, it.refundReason);
+    parts.push(it.studentName, it.className, it.courseName, it.payeeName, it.refundReason,
+      it.refundMethod, it.refundDate, it.refundNote);
   });
   return parts.join(' ').toLowerCase();
 }
@@ -1229,6 +1343,7 @@ function attSummary(f) {
 function publicSummary(f) {
   const items = f.items || [];
   const first = items[0] || {};
+  const st = refundStats(f);
   return {
     id: f.id,
     itemCount: items.length,
@@ -1239,9 +1354,11 @@ function publicSummary(f) {
     status: f.status, statusText: STATUS_TEXT[f.status] || f.status,
     ownerName: f.ownerName, createdAt: f.createdAt,
     refundMethod: f.refundMethod || '', refundDate: f.refundDate || '',
+    refundItemCount: st.total, refundRegisteredCount: st.done, refundAllDone: st.all,
     attachmentCount: (f.attachments || []).length,
     items: items.map((it) => ({
       studentName: it.studentName, className: it.className, refundTotal: it.refundTotal,
+      refundMethod: it.refundMethod || '', refundDate: it.refundDate || '',
     })),
   };
 }
@@ -1255,6 +1372,7 @@ function adminSummary(f) {
       courseName: it.courseName, tuitionFee: it.tuitionFee, mealFee: it.mealFee,
       otherFee: it.otherFee, refundTotal: it.refundTotal,
       payeeName: it.payeeName, refundReason: it.refundReason,
+      refundMethod: it.refundMethod || '', refundDate: it.refundDate || '', refundNote: it.refundNote || '',
     })),
     submitterName: f.submitterName || f.ownerName || '',
     refundFilledAt: f.refundFilledAt || 0, refundNote: f.refundNote || '',
@@ -1274,9 +1392,11 @@ function publicForm(f) {
       courseName: it.courseName, tuitionFee: it.tuitionFee, mealFee: it.mealFee,
       otherFee: it.otherFee, refundTotal: it.refundTotal,
       payeeName: it.payeeName, refundReason: it.refundReason,
+      refundMethod: it.refundMethod || '', refundDate: it.refundDate || '', refundNote: it.refundNote || '',
     })),
     totalAmount: f.totalAmount,
     refundMethod: f.refundMethod, refundDate: f.refundDate,
+    refundItemCount: refundStats(f).total, refundRegisteredCount: refundStats(f).done,
     status: f.status, statusText: STATUS_TEXT[f.status] || f.status,
     attachments: attSummary(f),
     supervisorSigner: f.supervisorSigner, supervisorSignedAt: f.supervisorSignedAt, supervisorSig: f.supervisorSig,
@@ -1348,7 +1468,8 @@ if (require.main === module) {
 
 // 供 tests/import.test.js 等回归测试直接调用，不启动 HTTP 服务。
 module.exports = {
-  ITEM_FIELDS, ITEM_LABEL, OPTIONAL_ITEM_FIELDS, FEE_FIELDS,
+  ITEM_FIELDS, ITEM_LABEL, OPTIONAL_ITEM_FIELDS, FEE_FIELDS, REFUND_ITEM_FIELDS,
   computeRefundTotal, validateItems, cleanItem,
+  normalizeCnDate, isItemRefundFilled, refundStats, normalizeForm, parseRefundPatch, applyRefundPatch,
   IMPORT_HEADERS, decodeCsvBuffer, parseCsv, rowsToItems, xlsxToRows,
 };

@@ -137,8 +137,35 @@ cd /home/fin/fin
 
 ```bash
 cd /home/fin/fin
-node --test refund/tests/import.test.js    # 9 项：编码、表头映射、总额重算、旧模板兼容、选填校验
+node --test refund/tests/*.test.js   # 17 项：编码、表头映射、总额重算、旧模板兼容、选填校验、明细退费信息
 ```
+
+### 退费模块：按明细登记退费信息（2026-12-03 改造）
+
+原先「退费方式 / 退款日期 / 备注」只有单据级一个值，多明细单据实际分批退款时无法逐人核对。现改为**明细级登记**：
+
+| 项目 | 说明 |
+|---|---|
+| 数据落点 | 每条 `items[i]` 上存 `refundMethod` / `refundDate` / `refundNote`；`cleanItem` 已把三项加入保留白名单，否则每次读取会被字符白名单清空 |
+| 提交接口 | `POST /api/admin/forms/:id/refund`，body 为 `{ adminKey, items:[{index,refundMethod,refundDate,refundNote}] }`；仍兼容旧的单据级单值入参（自动铺到所有明细） |
+| 填写规则 | 允许**部分登记**：整行留空 = 该条尚未退款；方式与日期必须同时填写，只填一半返回 400（指明第几条） |
+| 日期格式 | 接受 `2026-12-03` / `2026/12/3` / `2026.12.3` / `2026年12月3日`，统一存 `2026年12月3日`；非法日期（13 月、2 月 30 日）拒绝 |
+| 汇总字段 | 全部登记时单据级 `refundMethod/refundDate` 取首条（兼容旧打印与搜索）；部分登记时清空，避免误读成整单已退 |
+| 历史数据 | `refundInfoMode !== 'items'` 的旧单据，读取时把单据级值回填到未登记的明细；按明细保存过一次后打上 `refundInfoMode='items'`，不再回填，清空也能生效 |
+| 打印 | 明细表新增「退费信息」一列（`退费金额` 之后），方式/日期/备注三行小字；表头 meta 由「退费方式/退款日期」改为「退费登记 已登记 X/Y 条」+「登记时间」。A4 纵向 12 列实测完整不裁切 |
+| 导出 | CSV 的「退费方式/退款日期/财务备注」逐条明细输出（原为仅首行），列序为…退费方式、退款日期、财务备注、财务填写时间 |
+| 兼容接口 | `publicSummary` 增加 `refundItemCount` / `refundRegisteredCount` / `refundAllDone`，列表按「已登记 2/3 条（部分）」展示；搜索覆盖明细的退费方式、日期、备注 |
+
+```bash
+node --test refund/tests/*.test.js
+# refund-items.test.js 覆盖：字段保留、日期规范化、半填校验、部分/全部登记汇总、历史回填与不回填
+```
+
+### 退费模块：签字链接快捷复制（2026-12-03）
+
+- **http 环境限制**：站点当前以 `http://IP:5050` 访问，属非安全上下文，浏览器不提供 `navigator.clipboard`，旧代码点击复制会直接失败并弹 `prompt` 要求手动选中。现 `copyText()` 先试 Clipboard API（1.2s 超时兜底，避免个别浏览器权限未授予时挂起），失败退回 `textarea + execCommand('copy')`，http 下也能一键复制。
+- **可复制入口**：① 提交成功弹窗两个链接框**整框可点**，右侧另设内嵌「复制」按钮，复制后按钮变「已复制」；② 新增「一键复制两条链接」，输出 `【主管签字】url` + `【校方签字】url`，可直接粘贴到微信；③ 老师端列表沿用「复制主管/校方链接」；④ 单据详情弹窗按状态补「复制主管链接 / 复制校方链接」；⑤ 重新提交后直接弹出链接弹窗（token 未变，旧链接仍有效）。
+- 自检句柄：`window.RefundApp` 增加 `copyText / showSignLinks / buildSignUrl / copySignLink`，便于排查复制问题。
 
 ### 微信内登录（当前正式方案，2026-11-10 确认长期使用）
 

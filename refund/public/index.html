@@ -274,10 +274,50 @@
   .field.col2{grid-column:1 / -1;}
   .modal .acts{display:flex;gap:10px;margin-top:18px;}
   .modal .acts .btn{flex:1;}
+  .modal.wide{max-width:880px;}
+
+  /* 财务登记退费信息：按明细逐条填写 */
+  .rf-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#f5f8ff;border:1px solid var(--line);
+    border-radius:12px;padding:10px 12px;margin-bottom:12px;}
+  .rf-bulk .t{font-size:12.5px;font-weight:700;color:#46566f;white-space:nowrap;}
+  .rf-bulk select,.rf-bulk input{border:1px solid var(--line);border-radius:9px;padding:7px 9px;font-size:12.5px;
+    background:#fff;color:var(--ink);min-width:0;}
+  .rf-bulk select{width:110px;}
+  .rf-bulk input[type=date]{width:148px;}
+  .rf-bulk input.txt{flex:1 1 130px;}
+  .rf-bulk .btn{flex:0 0 auto;}
+  .rf-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px;}
+  .rf-table{width:100%;min-width:660px;border-collapse:collapse;font-size:12.5px;}
+  .rf-table th{background:#f5f8ff;color:#46566f;font-weight:700;font-size:12px;padding:8px 8px;text-align:left;
+    white-space:nowrap;border-bottom:1px solid var(--line);}
+  .rf-table td{padding:7px 8px;border-bottom:1px solid #eef1f6;vertical-align:middle;}
+  .rf-table tr:last-child td{border-bottom:none;}
+  .rf-table td.c{text-align:center;color:var(--muted);width:30px;}
+  .rf-table td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .rf-table .nm{font-weight:600;color:var(--ink);}
+  .rf-table .sub{font-size:11px;color:var(--muted);margin-top:2px;}
+  .rf-table select,.rf-table input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;
+    padding:6px 7px;font-size:12.5px;background:#fff;color:var(--ink);}
+  .rf-table select:focus,.rf-table input:focus,.rf-bulk select:focus,.rf-bulk input:focus{outline:2px solid var(--brand-soft);border-color:var(--brand);}
+  .rf-table tr.partial td{background:#fffdf3;}
+  .rf-stat{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--muted);}
+  .rf-stat b{color:var(--brand-d);font-size:14px;}
+  .rf-stat .warn-tx{color:#b26a00;font-weight:600;}
 
   /* 链接展示框 */
   .link-box{display:flex;align-items:center;gap:8px;border:1px dashed var(--brand);background:var(--brand-soft);
     border-radius:12px;padding:11px 12px;font-size:13px;color:var(--brand-d);word-break:break-all;}
+  /* 整框可点复制 + 右侧内嵌按钮：移动端不必长按选中，PC 端少一次拖选 */
+  .link-box.pick{position:relative;padding-right:86px;cursor:pointer;transition:background .15s,border-color .15s;}
+  .link-box.pick:hover{background:#eef4ff;border-color:var(--brand-d);}
+  .link-box.pick:active{background:#e6efff;}
+  .link-box .lb-txt{flex:1 1 auto;min-width:0;}
+  .link-box .lb-copy{position:absolute;right:8px;top:50%;transform:translateY(-50%);
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;border:none;background:var(--brand);
+    color:#fff;border-radius:9px;padding:7px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;}
+  .link-box .lb-copy svg{width:13px;height:13px;}
+  .link-box .lb-copy:hover{background:var(--brand-d);}
+  .link-box .lb-copy.done{background:#0e8a4f;}
 
   /* 签字页 */
   .sign-hero{background:linear-gradient(150deg,#2b6cff,#6a97ff);color:#fff;padding:22px 18px 26px;}
@@ -405,7 +445,7 @@
     .receipt .rtip b{font-size:14px;font-weight:800;}
     .receipt .rtip .hint{color:#98a1b0;font-size:11px;}
   }
-  .receipt table.detail{min-width:700px;}
+  .receipt table.detail{min-width:770px;}
   .receipt table.detail th{background:#f5f8ff;font-weight:700;color:#46566f;font-size:11.5px;
     border:1px solid var(--line);padding:6px 5px;white-space:nowrap;text-align:center;}
   .receipt table.detail td{font-size:11.5px;padding:6px 5px;white-space:nowrap;}
@@ -413,6 +453,13 @@
   .receipt table.detail td.num{text-align:right;}
   .receipt table.detail td.amt{color:var(--danger);font-weight:700;}
   .receipt table.detail td.rs{white-space:normal;min-width:96px;line-height:1.5;}
+  /* 明细级退费信息：方式 / 日期 / 备注 三行小字，一列承载，避免表格过宽 */
+  .receipt table.detail td.rf{white-space:normal;min-width:104px;max-width:160px;line-height:1.5;word-break:break-all;}
+  .receipt table.detail td.rf span{display:block;}
+  .receipt table.detail td.rf .rf1{font-weight:700;color:#2b3346;}
+  .receipt table.detail td.rf .rf2{color:#46566f;}
+  .receipt table.detail td.rf .rf3{color:#6b7280;font-size:11px;}
+  .receipt table.detail td.rf .unsigned{color:#b9c0cb;font-size:11px;}
   .receipt tfoot td{background:#fafbfe;}
   .receipt tfoot .tr{text-align:right;font-weight:700;color:#46566f;}
   @media print{
@@ -745,7 +792,8 @@
                 <button class="btn ghost sm danger-text" data-act="del" data-id="${esc(f.id)}">删除</button>`;
         }
         const attInfo=f.attachmentCount?` · 附件 ${f.attachmentCount}`:'';
-        const rfInfo=f.refundDate?`<div class="meta" style="color:#0e8a4f">财务已登记：${esc(f.refundMethod||'')} ${esc(f.refundDate)}</div>`:'';
+        const rfDone=Number(f.refundRegisteredCount)||0;
+        const rfInfo=rfDone?`<div class="meta" style="color:#0e8a4f">财务已登记退费信息 ${rfDone}/${f.itemCount} 条${f.refundAllDone?'（全部）':''}</div>`:'';
         const firstName=(f.items&&f.items[0]&&f.items[0].studentName)||'—';
         item.innerHTML=`
           <div class="bar ${sc}"></div>
@@ -768,6 +816,37 @@
     }catch(e){ box.innerHTML='<div class="empty"><div class="t">加载失败</div><div class="d">'+esc(e.message)+'</div></div>'; }
   }
 
+  // 复制文本：部署在 http 下时浏览器不提供 navigator.clipboard（非安全上下文），
+  // 退回 textarea + execCommand，PC 与移动端都能一次点中，避免让用户长按选中。
+  async function copyText(text){
+    if(navigator.clipboard && window.isSecureContext){
+      try{
+        // 个别浏览器在未授予剪贴板权限时会一直挂着，加超时兜底，超时改走 execCommand
+        const ok=await Promise.race([
+          navigator.clipboard.writeText(text).then(()=>true,()=>false),
+          new Promise(r=>setTimeout(()=>r(false),1200)),
+        ]);
+        if(ok) return true;
+      }catch(e){}
+    }
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=text; ta.setAttribute('readonly','');
+      ta.style.cssText='position:fixed;top:0;left:-9999px;width:1px;height:1px;border:0;padding:0;background:transparent;';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      try{ ta.setSelectionRange(0,text.length); }catch(e){}
+      const ok=document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    }catch(e){ return false; }
+  }
+  function flashCopied(btn){
+    if(!btn) return;
+    const old=btn.innerHTML;
+    btn.classList.add('done'); btn.innerHTML=ICON.check+' 已复制';
+    setTimeout(()=>{ btn.classList.remove('done'); btn.innerHTML=old; }, 1600);
+  }
   // 签字链接：沿用当前访问入口（含部署平台访问口令），保证他人可直接打开
   function buildSignUrl(id,token,role){
     const raw=state.linkBase || (location.origin+location.pathname+location.search);
@@ -777,8 +856,9 @@
   }
   async function copySignLink(id,token,role){
     const url=buildSignUrl(id,token,role);
-    try{ await navigator.clipboard.writeText(url); toast(role==='supervisor'?'主管签字链接已复制，去微信转发':'校方签字链接已复制，去微信转发','ok'); }
-    catch(e){ window.prompt('复制以下链接转发：',url); }
+    const ok=await copyText(url);
+    if(ok) toast(role==='supervisor'?'主管签字链接已复制，去微信转发':'校方签字链接已复制，去微信转发','ok');
+    else window.prompt('复制以下链接转发：',url);
   }
   async function revokeForm(id,status){
     const extra=status==='pending_school'
@@ -809,8 +889,13 @@
     };
   }
   async function resubmitForm(id){
-    try{ const r=await API('/forms/'+id+'/resubmit',{method:'POST',headers:{'x-auth-token':state.token}}); toast('已重新提交，请重新转发签字链接','ok'); loadList($('#listBox')); }
-    catch(e){ toast(e.message,'err'); }
+    try{
+      const r=await API('/forms/'+id+'/resubmit',{method:'POST',headers:{'x-auth-token':state.token}});
+      toast('已重新提交','ok');
+      loadList($('#listBox'));
+      // 重新提交后旧链接仍然有效，直接给出复制入口，省去回列表再找一次
+      if(r.supervisorSignUrl) showSignLinks(r.supervisorSignUrl, r.schoolSignUrl);
+    }catch(e){ toast(e.message,'err'); }
   }
 
   // ---------- 新建表单弹窗（主表 + 退费明细） ----------
@@ -1072,25 +1157,41 @@
     const mask=el('div',{class:'mask'});
     const modal=el('div',{class:'modal'});
     modal.innerHTML=`<div class="m-head"><h3>签字链接已生成</h3><button class="x" aria-label="关闭">×</button></div>
-      <p class="muted" style="margin:0 0 12px;font-size:13px">分别将以下两个链接转发给主管与校方，各自独立签字；校方签字时可看到主管签字。</p>
+      <p class="muted" style="margin:0 0 12px;font-size:13px">分别将以下两个链接转发给主管与校方，各自独立签字；校方签字时可看到主管签字。点链接框即可复制。</p>
       <div class="link-block">
         <div class="lb-title">① 主管签字链接</div>
-        <div class="link-box" id="lk1">${esc(supUrl)}</div>
-        <button class="btn sub sm block" id="cp1">${ICON.copy} 复制主管链接</button>
+        <div class="link-box pick" id="lk1" title="点击复制链接">
+          <span class="lb-txt">${esc(supUrl)}</span>
+          <button class="lb-copy" id="cp1" type="button">${ICON.copy} 复制</button>
+        </div>
       </div>
       <div class="link-block">
         <div class="lb-title">② 校方签字链接</div>
-        <div class="link-box" id="lk2">${esc(schUrl)}</div>
-        <button class="btn sub sm block" id="cp2">${ICON.copy} 复制校方链接</button>
+        <div class="link-box pick" id="lk2" title="点击复制链接">
+          <span class="lb-txt">${esc(schUrl)}</span>
+          <button class="lb-copy" id="cp2" type="button">${ICON.copy} 复制</button>
+        </div>
       </div>
-      <div class="acts"><button class="btn ghost" id="cls">关闭</button></div>`;
+      <div class="acts"><button class="btn ghost" id="cls">关闭</button><button class="btn sub" id="cpall">${ICON.copy} 一键复制两条链接</button></div>`;
     mask.appendChild(modal); document.body.appendChild(mask);
     const close=()=>mask.remove();
     $('.x',modal).onclick=close; mask.onclick=e=>{if(e.target===mask)close();}; $('#cls',modal).onclick=close;
     document.addEventListener('keydown',function esc(e){ if(e.key==='Escape'){ close(); document.removeEventListener('keydown',esc);} });
-    const cp=(url)=>navigator.clipboard.writeText(url).then(()=>toast('已复制','ok'),()=>window.prompt('复制以下链接：',url));
-    $('#cp1',modal).onclick=()=>cp(supUrl);
-    $('#cp2',modal).onclick=()=>cp(schUrl);
+    const cp=async(url,btn)=>{
+      const ok=await copyText(url);
+      if(ok){ flashCopied(btn); toast('链接已复制，去微信转发','ok'); }
+      else window.prompt('复制以下链接转发：',url);
+    };
+    $('#cp1',modal).onclick=(e)=>{ e.stopPropagation(); cp(supUrl,$('#cp1',modal)); };
+    $('#cp2',modal).onclick=(e)=>{ e.stopPropagation(); cp(schUrl,$('#cp2',modal)); };
+    $('#lk1',modal).onclick=()=>cp(supUrl,$('#cp1',modal));
+    $('#lk2',modal).onclick=()=>cp(schUrl,$('#cp2',modal));
+    $('#cpall',modal).onclick=async()=>{
+      const txt=`【主管签字】${supUrl}\n【校方签字】${schUrl}`;
+      const ok=await copyText(txt);
+      if(ok){ flashCopied($('#cpall',modal)); toast('两条链接已复制，可直接粘贴转发','ok'); }
+      else window.prompt('复制以下链接转发：',txt);
+    };
   }
 
   // ---------- 查看/打印 ----------
@@ -1103,13 +1204,20 @@
     state.attAccess={auth:state.token};
     modal.appendChild(buildReceipt(f));
     const bar=el('div',{class:'acts'});
-    bar.innerHTML=`<button class="btn ghost" id="cls">关闭</button><button class="btn primary" id="print">${ICON.doc} 打印单据</button>`;
+    const canSup=f.status==='pending_supervisor';
+    const canSch=f.status==='pending_school';
+    bar.innerHTML=`<button class="btn ghost" id="cls">关闭</button>
+      ${canSup?`<button class="btn sub" id="cps">${ICON.copy} 复制主管链接</button>`:''}
+      ${canSch?`<button class="btn sub" id="cpc">${ICON.copy} 复制校方链接</button>`:''}
+      <button class="btn primary" id="print">${ICON.doc} 打印单据</button>`;
     modal.appendChild(bar);
     mask.appendChild(modal); document.body.appendChild(mask);
     const close=()=>mask.remove();
     const x=el('button',{class:'x',text:'×'}); x.onclick=close; modal.insertBefore(x, modal.firstChild);
     mask.onclick=e=>{if(e.target===mask)close();};
     $('#cls',modal).onclick=close;
+    if(canSup) $('#cps',modal).onclick=()=>copySignLink(f.id,f.supervisorToken,'supervisor');
+    if(canSch) $('#cpc',modal).onclick=()=>copySignLink(f.id,f.schoolToken,'school');
     document.addEventListener('keydown',function esc(e){ if(e.key==='Escape'){ close(); document.removeEventListener('keydown',esc);} });
     $('#print',modal).onclick=()=>{ location.hash='#/print?id='+encodeURIComponent(id); close(); };
   }
@@ -1164,10 +1272,20 @@
     const c=el('div');
     const r=el('div',{class:'receipt'});
     const sigImg=(s)=> s? `<img src="${esc(s)}" alt="签字">` : '<span class="unsigned">未签字</span>';
-    const val=(v)=> (v!==undefined&&v!==null&&String(v).trim()!=='') ? esc(v) : '<span class="unsigned">待财务填写</span>';
     const items=(f.items&&f.items.length)?f.items:[{}];
     const total=(f.totalAmount!==undefined&&f.totalAmount!==null&&f.totalAmount!=='')?f.totalAmount
       :items.reduce((s,it)=>s+(Number(it.refundTotal)||0),0);
+    const rfCell=(it)=>{
+      const lines=[];
+      if(it.refundMethod) lines.push(`<span class="rf1">${esc(it.refundMethod)}</span>`);
+      if(it.refundDate) lines.push(`<span class="rf2">${esc(it.refundDate)}</span>`);
+      if(it.refundNote) lines.push(`<span class="rf3">${esc(it.refundNote)}</span>`);
+      return lines.length?lines.join(''):'<span class="unsigned">待财务填写</span>';
+    };
+    const rfDone=items.filter(it=>it&&(it.refundMethod||it.refundDate||it.refundNote)).length;
+    const rfStatus=(f.status==='completed'||rfDone)
+      ? (rfDone===items.length?`全部已登记（${items.length} 条）`:`已登记 ${rfDone} / ${items.length} 条`)
+      : '待财务登记';
     const rows=items.map((it,i)=>`<tr>
       <td class="c">${i+1}</td>
       <td>${esc(it.studentName)}</td>
@@ -1178,6 +1296,7 @@
       <td class="num">${esc(it.mealFee)}</td>
       <td class="num">${esc(it.otherFee)}</td>
       <td class="num amt">${esc(it.refundTotal)}</td>
+      <td class="rf">${rfCell(it)}</td>
       <td>${esc(it.payeeName)}</td>
       <td class="rs">${esc(it.refundReason)}</td>
     </tr>`).join('');
@@ -1187,13 +1306,13 @@
       <div class="rsub">单号：${esc(f.id||'')}　状态：${esc(f.statusText||statusName(f.status))}</div>
       <table class="meta">
         <tr><td class="lbl">填报人</td><td>${esc(f.submitterName||f.ownerName||'')}</td><td class="lbl">填报时间</td><td>${esc(fmtTime(f.createdAt))}</td></tr>
-        <tr><td class="lbl">退费方式</td><td>${val(f.refundMethod)}</td><td class="lbl">退款日期</td><td>${val(f.refundDate)}</td></tr>
+        <tr><td class="lbl">退费登记</td><td>${rfDone?esc(rfStatus):'<span class="unsigned">待财务登记</span>'}</td><td class="lbl">登记时间</td><td>${f.refundFilledAt?esc(fmtTime(f.refundFilledAt)):'<span class="unsigned">—</span>'}</td></tr>
       </table>
       <div class="tbl-wrap">
         <table class="detail">
-          <thead><tr><th>序号</th><th>学生姓名</th><th>所在班级</th><th>入校就读</th><th>课程名称</th><th>学费</th><th>餐费</th><th>其他费用</th><th>退费金额</th><th>收款户名</th><th>退费原因</th></tr></thead>
-          <tbody>${rows||'<tr><td colspan="11" class="c">无明细</td></tr>'}</tbody>
-          <tfoot><tr><td colspan="8" class="tr">合计（${items.length} 人）</td><td class="num amt">¥${esc(total)}</td><td colspan="2"></td></tr></tfoot>
+          <thead><tr><th>序号</th><th>学生姓名</th><th>所在班级</th><th>入校就读</th><th>课程名称</th><th>学费</th><th>餐费</th><th>其他费用</th><th>退费金额</th><th>退费信息</th><th>收款户名</th><th>退费原因</th></tr></thead>
+          <tbody>${rows||'<tr><td colspan="12" class="c">无明细</td></tr>'}</tbody>
+          <tfoot><tr><td colspan="8" class="tr">合计（${items.length} 人）</td><td class="num amt">¥${esc(total)}</td><td colspan="3"></td></tr></tfoot>
         </table>
       </div>
       <div class="rtip"><span>共 ${items.length} 人 · 合计 <b>¥${esc(total)}</b></span><span class="hint">表格可左右滑动查看全部字段</span></div>
@@ -1445,8 +1564,9 @@
           const item=el('div',{class:'item'}); const sc=sCls[f.status]||'s0';
           const ret=(f.status==='returned')?` · 退回人 ${esc(f.returnedBy||'')}`:'';
           const att=f.attachmentCount?` · 附件 ${f.attachmentCount}`:'';
-          const needRf=(f.status==='completed'&&!f.refundDate)?' · <span class="warn-tx">待财务登记退费信息</span>':'';
-          const rf=(f.refundDate)?` · 退费 ${esc(f.refundMethod||'')} ${esc(f.refundDate)}`:'';
+          const rfDone=Number(f.refundRegisteredCount)||0;
+          const needRf=(f.status==='completed'&&!rfDone)?' · <span class="warn-tx">待财务登记退费信息</span>':'';
+          const rf=rfDone?` · <span style="color:#0e8a4f">退费已登记 ${rfDone}/${f.itemCount}${rfDone===f.itemCount?'（全部）':'（部分）'}</span>`:'';
           item.innerHTML=`<div class="bar ${sc}"></div>
             <div class="main">
               <div class="name">${esc((f.items&&f.items[0]&&f.items[0].studentName)||'—')} ${f.itemCount>1?`<span class="cls">等 ${f.itemCount} 人</span>`:'<span class="cls">'+esc(f.className||'')+'</span>'} <span class="cls">· ${esc(f.id)}</span></div>
@@ -1472,7 +1592,7 @@
       const bar=el('div',{class:'acts'});
       bar.innerHTML=`<button class="btn ghost" id="cls">关闭</button>
         <button class="btn ghost" id="print">${ICON.doc} 打印</button>
-        ${canRefund?`<button class="btn primary" id="fill">${ICON.pen} ${f.refundDate?'修改退费信息':'登记退费信息'}</button>`:''}`;
+        ${canRefund?`<button class="btn primary" id="fill">${ICON.pen} ${f.refundRegisteredCount?(f.refundAllDone?'修改退费信息':'继续登记退费信息'):'登记退费信息'}</button>`:''}`;
       modal.appendChild(bar);
       mask.appendChild(modal); document.body.appendChild(mask);
       const close=()=>mask.remove();
@@ -1484,40 +1604,101 @@
     }
 
     // 财务登记实际退费信息（双方签字完成后）
+    // 中文日期 → input[type=date] 需要的 yyyy-MM-dd
+    function isoDate(s){
+      const m=String(s||'').match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+      return m ? m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0') : '';
+    }
+
+    // 财务登记实际退费信息：按明细逐条登记，未退款的留空
     function openRefundModal(f){
-      const mask=el('div',{class:'mask'});
-      const modal=el('div',{class:'modal'});
+      const items=(f.items&&f.items.length)?f.items:[];
       const today=(()=>{ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); })();
-      const dval=(()=>{ const m=String(f.refundDate||'').match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); if(!m) return f.refundDate?today:''; return m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0'); })();
+      const methods=['现金','微信','支付宝','银行转账'];
+      const opts=(cur)=>`<option value="">未退</option>`+methods.map(x=>`<option${cur===x?' selected':''}>${x}</option>`).join('');
+      const rows=items.map((it,i)=>`<tr data-i="${i}">
+          <td class="c">${i+1}</td>
+          <td><div class="nm">${esc(it.studentName||'—')}</div><div class="sub">${esc(it.className||'')}${it.courseName?' · '+esc(it.courseName):''}</div></td>
+          <td class="num">¥${esc(it.refundTotal)}</td>
+          <td><select class="rf-m">${opts(it.refundMethod)}</select></td>
+          <td><input type="date" class="rf-d" value="${esc(isoDate(it.refundDate))}"></td>
+          <td><input class="rf-n" placeholder="如：银行流水号" value="${esc(it.refundNote||'')}"></td>
+        </tr>`).join('');
+      const modal=el('div',{class:'modal wide'});
       modal.innerHTML=`<div class="m-head"><h3>登记退费信息</h3><button class="x" aria-label="关闭">×</button></div>
-        <p class="muted" style="margin:0 0 14px;font-size:13px">${esc(f.studentName)} · 共 ${f.itemCount} 条明细 · 合计 ¥${esc(f.refundTotal)}。该信息将打印在退费单上。</p>
-        <div class="field"><label>退费方式<span class="req">*</span></label>
-          <div class="field-i"><select id="rm">
-            <option value="">请选择</option>
-            ${['现金','微信','支付宝','银行转账'].map(x=>`<option${f.refundMethod===x?' selected':''}>${x}</option>`).join('')}
-          </select></div></div>
-        <div class="field"><label>退款日期<span class="req">*</span></label>
-          <div class="field-i"><input type="date" id="rd" value="${esc(dval||today)}"></div></div>
-        <div class="field"><label>备注 <span class="opt">选填</span></label>
-          <div class="field-i"><input id="rn" placeholder="如：银行流水号" value="${esc(f.refundNote||'')}"></div></div>
+        <p class="muted" style="margin:0 0 12px;font-size:13px">${esc(f.studentName||'')} · 共 ${items.length} 条明细 · 合计 ¥${esc(f.refundTotal)}。可逐条登记实际退费方式与日期，尚未退款的明细留空，事后可继续登记。</p>
+        <div class="rf-bulk">
+          <span class="t">统一填写</span>
+          <select id="bm"><option value="">退费方式</option>${methods.map(x=>`<option>${x}</option>`).join('')}</select>
+          <input type="date" id="bd" value="${today}">
+          <input class="txt" id="bn" placeholder="备注（选填）">
+          <button class="btn ghost sm" id="bapply" type="button">应用到未填行</button>
+        </div>
+        <div class="rf-scroll"><table class="rf-table">
+          <thead><tr><th>#</th><th>学生姓名</th><th>退费金额</th><th>退费方式</th><th>退款日期</th><th>备注</th></tr></thead>
+          <tbody>${rows||'<tr><td colspan="6" class="c">无明细</td></tr>'}</tbody>
+        </table></div>
+        <div class="rf-stat">已登记 <b id="rfcnt">0</b> / ${items.length} 条 <span id="rfhint"></span></div>
         <div class="acts"><button class="btn ghost" id="cancel">取消</button><button class="btn ok" id="ok">${ICON.check} 保存</button></div>`;
-      mask.appendChild(modal); document.body.appendChild(mask);
+      const mask=el('div',{class:'mask'}); mask.appendChild(modal); document.body.appendChild(mask);
       const close=()=>mask.remove();
       $('.x',modal).onclick=close; mask.onclick=e=>{if(e.target===mask)close();};
       $('#cancel',modal).onclick=close;
       document.addEventListener('keydown',function esc(e){ if(e.key==='Escape'){ close(); document.removeEventListener('keydown',esc);} });
+
+      const trs=()=>Array.from(modal.querySelectorAll('tbody tr[data-i]'));
+      const rowVal=(tr)=>({
+        index:Number(tr.dataset.i),
+        refundMethod:tr.querySelector('.rf-m').value.trim(),
+        refundDate:tr.querySelector('.rf-d').value,
+        refundNote:tr.querySelector('.rf-n').value.trim(),
+      });
+      const refresh=()=>{
+        let done=0;
+        trs().forEach(tr=>{
+          const v=rowVal(tr);
+          const half=!!((v.refundMethod||v.refundDate)&&!(v.refundMethod&&v.refundDate));
+          tr.classList.toggle('partial',half);
+          if(v.refundMethod||v.refundDate||v.refundNote) done++;
+        });
+        const box=$('#rfcnt',modal); if(box) box.textContent=done;
+        const hint=$('#rfhint',modal);
+        if(hint){
+          const all=items.length>0&&done===items.length;
+          hint.className=all?'':'warn-tx';
+          hint.textContent=all?'全部已登记':(done?'部分登记，未填的稍后可继续':'');
+        }
+      };
+      modal.addEventListener('change',refresh);
+      modal.addEventListener('input',refresh);
+      refresh();
+
+      $('#bapply',modal).onclick=()=>{
+        const m=$('#bm',modal).value, d=$('#bd',modal).value, n=$('#bn',modal).value.trim();
+        if(!m||!d){ toast('请先选择退费方式和退款日期','err'); return; }
+        let cnt=0;
+        trs().forEach(tr=>{
+          const sel=tr.querySelector('.rf-m'), dt=tr.querySelector('.rf-d');
+          if(!sel.value&&!dt.value){ sel.value=m; dt.value=d; if(n) tr.querySelector('.rf-n').value=n; cnt++; }
+        });
+        refresh();
+        toast(cnt?`已填充 ${cnt} 条未填明细`:'没有可填充的未填明细', cnt?'ok':'err');
+      };
+
       $('#ok',modal).onclick=async()=>{
-        const method2=$('#rm',modal).value, dv=$('#rd',modal).value;
-        if(!method2){ toast('请选择退费方式','err'); return; }
-        if(!dv){ toast('请选择退款日期','err'); return; }
-        const m=dv.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-        const cn=m?`${m[1]}年${Number(m[2])}月${Number(m[3])}日`:dv;
+        const list=trs().map(rowVal);
+        const bad=list.find(r=>!!r.refundMethod!==!!r.refundDate);
+        if(bad){ toast(`第 ${bad.index+1} 条明细：退费方式与退款日期需同时填写`,'err'); return; }
+        const filled=list.filter(r=>r.refundMethod||r.refundDate||r.refundNote).length;
+        if(!filled && (f.refundRegisteredCount||0)>0 && !confirm('所有明细均已清空，保存后将清除已登记的退费信息，是否继续？')) return;
         const btn=$('#ok',modal); btn.disabled=true;
         try{
           await API('/admin/forms/'+encodeURIComponent(f.id)+'/refund?adminKey='+encodeURIComponent(state.adminKey),{
-            method:'POST',body:JSON.stringify({adminKey:state.adminKey,refundMethod:method2,refundDate:cn,refundNote:$('#rn',modal).value})
+            method:'POST',body:JSON.stringify({adminKey:state.adminKey,items:list})
           });
-          close(); toast('退费信息已保存','ok'); load();
+          close();
+          toast(filled?`退费信息已保存（${filled}/${items.length} 条）`:'退费信息已清空','ok');
+          load();
         }catch(e){ toast(e.message,'err'); btn.disabled=false; }
       };
     }
@@ -1556,7 +1737,7 @@
   if(document.readyState!=='loading') boot();
 
   // 暴露句柄便于自检
-  window.RefundApp={state,router,esc,fmtTime,statusTag,ICON};
+  window.RefundApp={state,router,esc,fmtTime,statusTag,ICON,copyText,showSignLinks,buildSignUrl,copySignLink};
 })();
 </script>
 </body>
